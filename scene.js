@@ -1,5 +1,5 @@
-import { CAST } from './config.js?v=261227171540';
-import { paintPortrait } from './portrait.js?v=261227171540';
+import { CAST } from './config.js?v=261227171713';
+import { paintPortrait } from './portrait.js?v=261227171713';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
 const cave = load('./assets/cave.webp');
@@ -77,6 +77,15 @@ function backlight(ctx, W, H, place) {
 }
 
 let drawn = null;
+// ตัวคนที่ล้นขอบกล้องซ้ายขวา: ไล่ให้จางหาย แทนรอยตัดเส้นตรง
+function feather(c, w, h) {
+  c.globalCompositeOperation = 'destination-out';
+  for (const [from, to] of [[0, w * .1], [w, w * .9]]) {
+    const g = c.createLinearGradient(from, 0, to, 0);
+    g.addColorStop(0, '#000'); g.addColorStop(.15, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(Math.min(from, to), 0, w * .1, h);
+  }
+}
 function drawPeople(ctx, W, H, src, mask, place, stamp) {
   const c = cut.getContext('2d'), w = src.width, h = src.height;
   // ภาพสดทำที่ความละเอียดพอดีจอ และทำใหม่เฉพาะเมื่อกล้องส่งเฟรมใหม่ / ภาพที่บันทึกทำเต็มความละเอียด
@@ -85,12 +94,14 @@ function drawPeople(ctx, W, H, src, mask, place, stamp) {
     if (cut.width !== cw || cut.height !== ch) { cut.width = cw; cut.height = ch; }
     paintPortrait(c, src);
     c.globalCompositeOperation = 'destination-in'; c.drawImage(mask, 0, 0, cw, ch);
+    feather(c, cw, ch);
     drawn = stamp;
   }
 
   if (glow.width !== mask.width || glow.height !== mask.height) { glow.width = mask.width; glow.height = mask.height; }
   const q = glow.getContext('2d');
   q.globalCompositeOperation = 'copy'; q.drawImage(mask, 0, 0);
+  feather(q, glow.width, glow.height);
   q.globalCompositeOperation = 'source-in'; q.fillStyle = '#A6E3FF'; q.fillRect(0, 0, glow.width, glow.height);
 
   const s = place.s * W, x = place.x * W, y = place.y * H;

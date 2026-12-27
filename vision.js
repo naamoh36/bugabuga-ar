@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=261227171540';
+import { CONFIG } from './config.js?v=261227171713';
 
 let landmarker = null, loading = null;
 const small = document.createElement('canvas');

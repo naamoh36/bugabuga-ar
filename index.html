@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/dino-blue.webp">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
-<link rel="modulepreload" href="config.js"><link rel="modulepreload" href="vision.js"><link rel="modulepreload" href="scene.js">
+<link rel="modulepreload" href="config.js"><link rel="modulepreload" href="vision.js"><link rel="modulepreload" href="scene.js"><link rel="modulepreload" href="portrait.js">
 <link rel="preload" as="image" href="assets/cave.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,7 +36,9 @@
       <div class="meter" aria-hidden="true"><i id="meter"></i></div>
       <div class="controls">
         <button class="icon" id="back" aria-label="กลับหน้าแรก"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="icon" id="darker" aria-label="ลดแสง"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="3.4"/><path d="M9 6.6v1.2M9 20.2v1.2M1.6 14h1.2M15.2 14h1.2M3.8 8.800l.9.9M13.300 18.300l.9.9M3.800 19.200l.9-.9M16.500 5h6"/></svg></button>
         <button id="shoot" aria-label="ถ่ายภาพ"><i></i></button>
+        <button class="icon" id="brighter" aria-label="เพิ่มแสง"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="3.4"/><path d="M9 6.6v1.2M9 20.2v1.2M1.6 14h1.2M15.2 14h1.2M3.8 8.800l.9.9M13.300 18.300l.9.9M3.800 19.200l.9-.9M16.500 5h6M19.500 2v6"/></svg></button>
         <button class="icon" id="switch" aria-label="สลับกล้องหน้าและหลัง"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-5l2 2M20 3v5h-5M20 13a8 8 0 0 1-14 5l-2-2M4 21v-5h5"/></svg></button>
       </div>
     </footer>

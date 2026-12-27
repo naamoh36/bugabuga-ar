@@ -29,9 +29,10 @@ button,a { font:inherit; color:inherit; cursor:pointer; touch-action:manipulatio
 #cue { text-align:center; font-weight:600; font-size:1.15rem; min-height:1.55em; }
 .meter { height:10px; border-radius:9px; background:#33246E; overflow:hidden; }
 .meter i { display:block; height:100%; border-radius:9px; background:var(--gold); transform-origin:left; transform:scaleX(0); }
-.controls { display:flex; align-items:center; justify-content:space-around; }
+.controls { display:flex; align-items:center; justify-content:space-between; }
 .icon { width:56px; height:56px; border:0; border-radius:50%; background:#241659; padding:14px; }
 .icon svg { display:block; width:100%; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+.icon:disabled { opacity:.35; }
 #shoot { width:84px; height:84px; border-radius:50%; border:4px solid var(--gold); background:none; padding:6px; }
 #shoot i { display:block; height:100%; border-radius:50%; background:#fff; transition:transform .1s; }
 #shoot:active i { transform:scale(.88); }
@@ -49,7 +50,9 @@ button,a { font:inherit; color:inherit; cursor:pointer; touch-action:manipulatio
   #start { bottom:9vh; }
   #play { flex-direction:row; gap:18px; }
   .deck { width:clamp(170px,20vw,240px); align-content:center; gap:20px; }
-  .controls { flex-direction:column; gap:20px; }
+  .controls { display:grid; grid-template-columns:1fr 1fr; gap:20px; justify-items:center; }
+  #shoot { grid-column:1/-1; grid-row:2; }
+  #back, #switch { grid-row:1; } #darker, #brighter { grid-row:3; }
   #cue { font-size:1.25rem; min-height:4.7em; display:grid; align-items:end; }
   #result { flex-direction:row; justify-content:center; gap:3vw; }
   #photo { flex:0 1 auto; max-height:100%; max-width:70vw; }
@@ -58,4 +61,5 @@ button,a { font:inherit; color:inherit; cursor:pointer; touch-action:manipulatio
 @media (orientation:landscape) and (max-height:480px) {
   .deck { gap:8px; } .controls { gap:8px; } #cue { font-size:1rem; } .icon { width:44px; height:44px; padding:10px; } #shoot { width:66px; height:66px; } #tip { display:none; }
 }
+@media (orientation:portrait) and (max-width:350px) { .icon { width:46px; height:46px; padding:11px; } }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } #flash.on { animation:none; } }

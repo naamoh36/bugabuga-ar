@@ -18,7 +18,9 @@ self.addEventListener('fetch', (e) => {
     const saved = await (await caches.open(CACHE)).match(req);
     if (heavy && saved) return saved;
     try {
-      const res = await fetch(req);
+      // โค้ดของเว็บ: ถามเซิร์ฟเวอร์เสมอ อัปเดตแล้วเห็นทันที
+      const own = !heavy && url.startsWith(self.registration.scope);
+      const res = own ? await fetch(url, { cache: 'no-cache' }) : await fetch(req);
       e.waitUntil(keep(req, res.clone()));
       return res;
     } catch (err) { if (saved) return saved; throw err; }

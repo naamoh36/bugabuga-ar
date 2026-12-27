@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js';
-import { renderScene, placePeople, measureLight, flipPlace, artReady } from './scene.js';
+import { measureLight, changeLight, lightStep, STEPS } from './portrait.js';
+import { renderScene, placePeople, flipPlace, artReady } from './scene.js';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'play', 'result'];
@@ -28,6 +29,16 @@ $('#back').onclick = $('#home-link').onclick = () => go('home');
 $('#again').onclick = () => go('play');
 $('#switch').onclick = () => { if (counting) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
 $('#retry').onclick = startCamera;
+
+let lightTold = 0;
+function light(by) {
+  const s = changeLight(by);
+  if (by) lightTold = performance.now() + 1200;
+  $('#darker').disabled = s <= -STEPS; $('#brighter').disabled = s >= STEPS;
+}
+$('#darker').onclick = () => light(-1);
+$('#brighter').onclick = () => light(1);
+light(0);
 
 function armIdle() {
   clearTimeout(idle);
@@ -103,6 +114,8 @@ function follow(next) {
   if (!place) { place = next; return; }
   const ease = (a, b) => a + (b - a) * .14;
   place = { x: ease(place.x, next.x), y: ease(place.y, next.y), s: ease(place.s, next.s), box: next.box, feet: next.feet };
+  // เห็นแค่ครึ่งตัว: ขอบล่างต้องชิดขอบภาพเสมอ ตัวจะไม่ลอย
+  if (!next.feet.length) place.y = Math.max(place.y, 1 - src.height * place.s * view.width / view.height);
 }
 
 let artOk = false;
@@ -119,15 +132,15 @@ function frame(now) {
     let seen = { people: [], mask: null };
     try { seen = track(src); } catch (e) { console.error(e); }
     scene = { src, ...seen };
-    if (seen.mask) measureLight(src, seen.mask, seen.people);
+    if (seen.mask) measureLight(src, seen.people);
     follow(seen.people.length && seen.mask ? placePeople(seen.people, src, view.width, view.height) : null);
   }
   if (!scene) return;
   const hit = scene.people.some(handUp);
   if (!counting) charge = Math.max(0, Math.min(1, charge + (hit ? dt / 1.1 : -dt / .6)));
-  renderScene(view.getContext('2d'), view.width, view.height, { ...scene, place, joy: charge, t: now / 1000, preview: true });
+  renderScene(view.getContext('2d'), view.width, view.height, { ...scene, place, joy: charge, t: now / 1000, preview: true, stamp: lastFrame });
   $('#meter').style.transform = `scaleX(${visionReady() ? charge : loadProgress()})`;
-  const cue = visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? `กำลังเปิดประตูถ้ำ ${Math.round(loadProgress() * 100)}%`
+  const cue = now < lightTold ? `ความสว่าง ${lightStep() > 0 ? '+' : ''}${lightStep()}` : visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? `กำลังเปิดประตูถ้ำ ${Math.round(loadProgress() * 100)}%`
     : counting ? 'มองกล้องแล้วยิ้ม' : !scene.people.length ? 'ยืนให้กล้องเห็นตัว' : hit ? 'ค้างมือไว้' : CONFIG.autoShoot ? 'ยกมือค้างไว้เพื่อถ่ายรูป' : 'กดปุ่มเพื่อถ่ายรูป';
   if ($('#cue').textContent !== cue) $('#cue').textContent = cue;
   if (CONFIG.autoShoot && charge >= 1 && !counting) countdown();

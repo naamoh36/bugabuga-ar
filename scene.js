@@ -1,4 +1,5 @@
-import { CAST, CONFIG } from './config.js';
+import { CAST } from './config.js';
+import { paintPortrait } from './portrait.js';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
 const cave = load('./assets/cave.webp');
@@ -63,31 +64,6 @@ export function placePeople(people, src, W, H) {
 }
 export const flipPlace = (f, srcW) => ({ ...f, x: 1 - f.x - srcW * f.s, box: [srcW - f.box[2], f.box[1], srcW - f.box[0], f.box[3]], feet: f.feet.map((q) => ({ ...q, x: srcW - q.x })) });
 
-// วัดความสว่างเฉพาะตัวคน แล้วค่อย ๆ ปรับแสงตาม ภาพจะไม่วูบวาบ
-const meter = document.createElement('canvas'); meter.width = meter.height = 32;
-const meterCtx = meter.getContext('2d', { willReadFrequently: true });
-let lift = CONFIG.minLight, measured = 0;
-export function measureLight(src, mask, people) {
-  const now = performance.now(), first = !measured;
-  if (now - measured < 250) return;
-  measured = now;
-  meterCtx.globalCompositeOperation = 'copy'; meterCtx.drawImage(mask, 0, 0, 32, 32);
-  meterCtx.globalCompositeOperation = 'source-in'; meterCtx.drawImage(src, 0, 0, 32, 32);
-  const d = meterCtx.getImageData(0, 0, 32, 32).data;
-  let sum = 0, n = 0, face = 0, fn = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 128) continue;
-    const v = (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255, x = (i / 4 % 32 + .5) / 32 * src.width, y = (Math.floor(i / 128) + .5) / 32 * src.height;
-    sum += v; n++;
-    if (people.some((m) => Math.hypot(m.center.x - x, m.center.y - y) < m.head * .7)) { face += v; fn++; }
-  }
-  if (n < 6) return;
-  // ให้น้ำหนักใบหน้ามากกว่าเสื้อผ้า คนใส่เสื้อดำหน้าจะไม่ขาวเกิน
-  const level = fn ? sum / n * .35 + face / fn * .65 : sum / n;
-  const want = Math.max(CONFIG.minLight, Math.min(CONFIG.maxLight, (.64 - level) * 4));
-  lift += (want - lift) * (first ? 1 : .5);
-}
-
 // แสงนวลอยู่หลังไดโนเสาร์ด้วย สีตัวละครจึงไม่ซีด
 function backlight(ctx, W, H, place) {
   const s = place.s * W, x = place.x * W, y = place.y * H;
@@ -96,19 +72,21 @@ function backlight(ctx, W, H, place) {
   const rx = (place.box[2] - place.box[0]) * s * .5 + W * .16, ry = (place.box[3] - place.box[1]) * s * .5 + H * .08;
   ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.translate(cx, cy); ctx.scale(rx, ry);
   const halo = ctx.createRadialGradient(0, 0, .2, 0, 0, 1);
-  halo.addColorStop(0, 'rgba(120,190,255,.55)'); halo.addColorStop(.6, 'rgba(90,140,255,.28)'); halo.addColorStop(1, 'rgba(60,80,255,0)');
+  halo.addColorStop(0, 'rgba(150,210,255,.62)'); halo.addColorStop(.6, 'rgba(100,155,255,.32)'); halo.addColorStop(1, 'rgba(60,80,255,0)');
   ctx.fillStyle = halo; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
 }
 
-function drawPeople(ctx, W, H, src, mask, place) {
-  if (cut.width !== src.width || cut.height !== src.height) { cut.width = src.width; cut.height = src.height; }
+let drawn = null;
+function drawPeople(ctx, W, H, src, mask, place, stamp) {
   const c = cut.getContext('2d'), w = src.width, h = src.height;
-  c.globalCompositeOperation = 'copy'; c.globalAlpha = 1; c.drawImage(src, 0, 0);
-  // เพิ่มแสงแบบ screen: ยกส่วนมืดและกลางขึ้น โดยส่วนสว่างไม่ขาวโพลน
-  c.globalCompositeOperation = 'screen';
-  for (let g = lift; g > .01; g -= 1) { c.globalAlpha = Math.min(1, g); c.drawImage(src, 0, 0); }
-  c.globalAlpha = 1;
-  c.globalCompositeOperation = 'destination-in'; c.drawImage(mask, 0, 0, w, h);
+  // ภาพสดทำที่ความละเอียดพอดีจอ และทำใหม่เฉพาะเมื่อกล้องส่งเฟรมใหม่ / ภาพที่บันทึกทำเต็มความละเอียด
+  if (stamp === undefined || stamp !== drawn) {
+    const k = stamp === undefined ? 1 : Math.min(1, 1280 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+    if (cut.width !== cw || cut.height !== ch) { cut.width = cw; cut.height = ch; }
+    paintPortrait(c, src);
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(mask, 0, 0, cw, ch);
+    drawn = stamp;
+  }
 
   if (glow.width !== mask.width || glow.height !== mask.height) { glow.width = mask.width; glow.height = mask.height; }
   const q = glow.getContext('2d');
@@ -127,7 +105,7 @@ function drawPeople(ctx, W, H, src, mask, place) {
 }
 
 // ลำดับชั้น: ถ้ำ > แสงและละออง > ไดโนเสาร์แถวหลัง > คน > ไดโนเสาร์แถวหน้า
-export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0, t, home, preview }) {
+export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0, t, home, preview, stamp }) {
   const cast = CAST[W > H ? 'landscape' : home ? 'home' : 'portrait'];
   ctx.save(); ctx.imageSmoothingQuality = 'high';
   const plain = people.length && !mask; // เครื่องตัดตัวคนไม่ได้: ใช้ภาพกล้องเต็มจอแทนถ้ำ
@@ -135,7 +113,7 @@ export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0,
   if (mask && place) backlight(ctx, W, H, place);
   sparkles(ctx, W, H, t, joy);
   if (!plain) cast.forEach((c, i) => { if (!c.front) drawDino(ctx, W, H, c, i, t, joy, home); });
-  if (mask && place) drawPeople(ctx, W, H, src, mask, place);
+  if (mask && place) drawPeople(ctx, W, H, src, mask, place, stamp);
   cast.forEach((c, i) => { if (c.front) drawDino(ctx, W, H, c, i, t, joy, home); });
   if (preview && src && !people.length) {
     // ยังไม่เจอคน: โชว์ภาพกล้องเล็ก ๆ ให้จัดตัวเองเข้ากล้อง

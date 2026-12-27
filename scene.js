@@ -1,5 +1,5 @@
-import { CAST, SCENES } from './config.js?v=261227182539';
-import { paintPortrait } from './portrait.js?v=261227182539';
+import { CAST, SCENES } from './config.js?v=261227190104';
+import { paintPortrait } from './portrait.js?v=261227190104';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
 const logo = load('./assets/logo.webp');
@@ -30,7 +30,7 @@ function withoutLogo({ pic, logo: box }) {
   p.width = w; p.height = h;
   const q = p.getContext('2d'); q.drawImage(pic, x - w, y, w, h, 0, 0, w, h);
   q.globalCompositeOperation = 'destination-in'; // ขอบจางสามด้าน (ด้านบนชิดขอบภาพ)
-  for (const [x1, y1, stops] of [[w, 0, [[0, 0], [.1, 1], [.9, 1], [1, 0]]], [0, h, [[0, 1], [.9, 1], [1, 0]]]]) {
+  for (const [x1, y1, stops] of [[w, 0, [[0, 0], [.1, 1], [.9, 1], [1, 0]]], [0, h, [[0, 1], [.78, 1], [1, 0]]]]) {
     const g = q.createLinearGradient(0, 0, x1, y1);
     stops.forEach(([at, a]) => g.addColorStop(at, `rgba(0,0,0,${a})`));
     q.fillStyle = g; q.fillRect(0, 0, w, h);
@@ -54,7 +54,7 @@ function shadow(ctx, x, y, w, a = .6) {
 const FIELDS = ['x', 'foot', 'h'];
 let layout = {};
 try {
-  const saved = JSON.parse(localStorage.getItem('layout2')) || {};
+  const saved = JSON.parse(localStorage.getItem('layout3')) || {};
   for (const mode of ['portrait', 'landscape']) for (const { id } of CAST[mode]) {
     const c = saved[mode]?.[id];
     if (c && FIELDS.every((k) => Number.isFinite(c[k]))) (layout[mode] ||= {})[id] = c;
@@ -72,7 +72,7 @@ export function setDino(id, W, H, change) {
   const mode = modeOf(W, H), base = CAST[mode].find((c) => c.id === id), now = { ...getDino(id, W, H), ...change };
   (layout[mode] ||= {})[id] = { x: clamp(now.x, .02, .98), foot: clamp(now.foot, .2, 1.12), h: clamp(now.h, base.h * .45, base.h * 1.9), front: Boolean(now.front) };
 }
-export function keepLayout() { try { localStorage.setItem('layout2', JSON.stringify(layout)); } catch { /* โหมดส่วนตัว */ } }
+export function keepLayout() { try { localStorage.setItem('layout3', JSON.stringify(layout)); } catch { /* โหมดส่วนตัว */ } }
 export function resetLayout(W, H) { delete layout[modeOf(W, H)]; keepLayout(); }
 function sizeOf(c, W, H, home) {
   // จอแคบ: ย่อตัวละครตามความกว้าง ไม่ให้ล้นขอบ
@@ -121,18 +121,25 @@ function sparkles(ctx, W, H, t, joy) {
 }
 
 /* ---------- กรอบรูป: ฉากอยู่ชั้นหลัง ภาพกล้องจริงซ้อนด้านหน้า ---------- */
-const TOP = .235, SIDE = .04, LOW = .12; // ที่ว่างด้านบนสำหรับโลโก้ ขอบข้าง และด้านล่างให้ตัวละครยืน เทียบกับความกว้าง (แนวตั้ง)
+// ระยะเป็นพิกเซลของรูปที่บันทึก (กว้าง width) ขอบซ้าย ขวา ล่าง เท่ากัน / top = ที่ว่างให้โลโก้
+export const FRAME = {
+  portrait: { width: 1500, edge: 60, top: 352, logo: 450 },
+  landscape: { width: 2000, edge: 60, top: 220, logo: 300 },
+};
 // ภาพกล้องไม่ถูกตัดซ้ายขวาเลย คนริมภาพจึงไม่หลุด ตัดได้เฉพาะบนล่างเมื่อภาพสูงเกินกรอบ
 const shownRatio = (wide, camera) => wide ? Math.max(camera, 4 / 3) : Math.max(camera, .68);
-export const frameRatio = (wide, camera) => wide ? 3 / 2 : Math.max(.54, Math.min(.68, 1 / (TOP + (1 - SIDE * 2) / shownRatio(false, camera) + LOW)));
+// ความสูงของรูปปรับตามภาพกล้อง ขอบจึงเท่าเดิมทุกเครื่อง
+export function frameRatio(wide, camera) {
+  const f = wide ? FRAME.landscape : FRAME.portrait;
+  return Math.min(wide ? 2 : .75, f.width / (f.top + (f.width - f.edge * 2) / shownRatio(wide, camera) + f.edge));
+}
 export function windowOf(W, H, camera) {
-  const wide = W > H, top = wide ? H * .165 : W * TOP, side = wide ? H * .2 : W * SIDE, low = wide ? H * .04 : W * LOW, a = shownRatio(wide, camera);
-  const w = Math.min(W - side * 2, (H - top - low) * a), h = w / a;
-  return { x: (W - w) / 2, y: top + (H - top - low - h) * (wide ? .5 : .4), w, h };
+  const f = FRAME[modeOf(W, H)], u = W / f.width, w = W - f.edge * 2 * u, h = w / shownRatio(W > H, camera);
+  return { x: f.edge * u, y: H - f.edge * u - h, w, h }; // ชิดล่างเสมอ ที่เหลือเป็นของโลโก้
 }
 function drawLogo(ctx, W, H) {
-  const h = W > H ? H * .225 : W * .3, w = h * logo.width / logo.height;
-  ctx.drawImage(logo, (W - w) / 2, (W > H ? H : W) * .012, w, h);
+  const f = FRAME[modeOf(W, H)], u = W / f.width, h = f.logo * u, w = h * logo.width / logo.height;
+  ctx.drawImage(logo, (W - w) / 2, 17 * u, w, h);
 }
 
 let drawn = null;

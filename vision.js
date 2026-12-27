@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=261227182539';
-import { grouping, loadGroup, resetGroup, seeGroup } from './group.js?v=261227182539';
+import { CONFIG } from './config.js?v=261227190104';
+import { grouping, loadGroup, resetGroup, seeGroup } from './group.js?v=261227190104';
 
 let noMask = false, turn = 0, poseMask = false, landmarker = null, loading = null;
 const small = document.createElement('canvas');

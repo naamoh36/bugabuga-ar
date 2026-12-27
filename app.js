@@ -1,7 +1,7 @@
-import { CONFIG, SCENES } from './config.js?v=261227182539';
-import { loadVision, resetTracking, track, handUp } from './vision.js?v=261227182539';
-import { measureLight, changeLight, STEPS } from './portrait.js?v=261227182539';
-import { renderScene, frameRatio, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, usesMask, pickScene } from './scene.js?v=261227182539';
+import { CONFIG, SCENES } from './config.js?v=261227190104';
+import { loadVision, resetTracking, track, handUp } from './vision.js?v=261227190104';
+import { measureLight, changeLight, STEPS } from './portrait.js?v=261227190104';
+import { renderScene, FRAME, frameRatio, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, usesMask, pickScene } from './scene.js?v=261227190104';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'scenes', 'play', 'result'];
@@ -262,7 +262,7 @@ const mirrored = (c) => {
   const x = o.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(c, 0, 0); return o;
 };
 async function makeCard() {
-  const wide = view.width > view.height, W = wide ? 2000 : 1500, H = Math.round(W * view.height / view.width);
+  const wide = view.width > view.height, W = FRAME[wide ? 'landscape' : 'portrait'].width, H = Math.round(W * view.height / view.width);
   // กล้องหน้าแสดงแบบกระจก แต่ภาพที่ได้กลับด้านให้อ่านตัวหนังสือบนเสื้อออก
   let s = look(); // หาคนใหม่จากเฟรมที่บันทึกจริง ขอบตัวคนจึงตรงกัน
   if (facing === 'user') s = { src: mirrored(s.src), mask: s.mask && mirrored(s.mask) };

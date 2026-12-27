@@ -21,15 +21,15 @@ export const CONFIG = {
 // thumb = รูปเล็กในหน้าเลือก, center = จุดกึ่งกลางที่ใช้ครอป (0-1)
 // logo = ตำแหน่งโลโก้ที่ฝังในรูป [ซ้าย, บน, กว้าง, สูง] เป็นสัดส่วน ไม่ต้องใส่ถ้ารูปไม่มีโลโก้
 export const SCENES = [
-  { id: 'crystal', name: 'ถ้ำคริสตัล', img: 'cave.webp', thumb: 'thumb-crystal.webp', center: .57, logo: [.462, 0, .238, .38] },
-  { id: 'lava', name: 'ถ้ำลาวา', img: 'scene-lava.webp', thumb: 'thumb-lava.webp', center: .57, logo: [.462, 0, .238, .38] },
-  { id: 'jungle', name: 'ถ้ำมรกต', img: 'scene-jungle.webp', thumb: 'thumb-jungle.webp', center: .57, logo: [.462, 0, .238, .38] },
-  { id: 'candy', name: 'ถ้ำกุหลาบ', img: 'scene-candy.webp', thumb: 'thumb-candy.webp', center: .57, logo: [.462, 0, .238, .38] },
+  { id: 'crystal', name: 'ถ้ำคริสตัล', img: 'cave.webp', thumb: 'thumb-crystal.webp', center: .57, logo: [.435, 0, .29, .5] },
+  { id: 'lava', name: 'ถ้ำลาวา', img: 'scene-lava.webp', thumb: 'thumb-lava.webp', center: .57, logo: [.435, 0, .29, .5] },
+  { id: 'jungle', name: 'ถ้ำมรกต', img: 'scene-jungle.webp', thumb: 'thumb-jungle.webp', center: .57, logo: [.435, 0, .29, .5] },
+  { id: 'candy', name: 'ถ้ำกุหลาบ', img: 'scene-candy.webp', thumb: 'thumb-candy.webp', center: .57, logo: [.435, 0, .29, .5] },
 ];
 
 // ตำแหน่งตัวละคร เป็นสัดส่วนของภาพ: x = กึ่งกลาง, foot = ระดับเท้า, h = ความสูง, front = ยืนหน้าคน
 export const CAST = {
-  // แนวตั้ง: ยืนเรียงหน้ากรอบด้านล่าง / แนวนอน: ยืนบนกรอบสองข้าง จึงไม่บังหน้าใคร
+  // ยืนเรียงที่ขอบล่างทั้งสองแนว จึงไม่บังหน้าใคร แนวนอนเว้นตรงกลางไว้
   portrait: [
     { id: 'grey', x: .865, foot: .988, h: .225, front: true },
     { id: 'orange', x: .13, foot: .988, h: .175, front: true },
@@ -37,10 +37,10 @@ export const CAST = {
     { id: 'pink', x: .62, foot: .988, h: .16, front: true },
   ],
   landscape: [
-    { id: 'grey', x: .925, foot: .655, h: .42, front: true },
-    { id: 'orange', x: .073, foot: .635, h: .33, front: true },
-    { id: 'blue', x: .078, foot: .975, h: .29, front: true },
-    { id: 'pink', x: .925, foot: .975, h: .29, front: true },
+    { id: 'grey', x: .925, foot: .985, h: .27, front: true },
+    { id: 'orange', x: .075, foot: .985, h: .215, front: true },
+    { id: 'blue', x: .2, foot: .985, h: .19, front: true },
+    { id: 'pink', x: .795, foot: .985, h: .19, front: true },
   ],
   homeWide: [
     { id: 'grey', x: .885, foot: .86, h: .54 },

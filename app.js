@@ -1,7 +1,7 @@
-import { CONFIG } from './config.js';
-import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js';
-import { measureLight, changeLight, lightStep, STEPS } from './portrait.js';
-import { renderScene, placePeople, flipPlace, artReady } from './scene.js';
+import { CONFIG } from './config.js?v=261227171540';
+import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227171540';
+import { measureLight, changeLight, lightStep, STEPS } from './portrait.js?v=261227171540';
+import { renderScene, placePeople, flipPlace, artReady } from './scene.js?v=261227171540';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'play', 'result'];

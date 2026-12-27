@@ -1,5 +1,5 @@
-import { CAST } from './config.js';
-import { paintPortrait } from './portrait.js';
+import { CAST } from './config.js?v=261227171540';
+import { paintPortrait } from './portrait.js?v=261227171540';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
 const cave = load('./assets/cave.webp');

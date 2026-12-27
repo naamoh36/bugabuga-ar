@@ -1,5 +1,5 @@
 // แต่งแสงและสีผิวของคนในภาพสด: วัดแสงที่ใบหน้า > ยกความสว่าง > ผิวเนียนนุ่ม > สีสดใส
-import { CONFIG } from './config.js?v=261227180439';
+import { CONFIG } from './config.js?v=261227182539';
 
 export const STEPS = 4;
 let step = 0;
@@ -14,7 +14,7 @@ export function changeLight(by) {
 /* ---------- วัดแสง ---------- */
 const meter = document.createElement('canvas'); meter.width = meter.height = 16;
 const mctx = meter.getContext('2d', { willReadFrequently: true });
-let auto = 1.6, radius = 4, measured = 0;
+let auto = 1.15, radius = 4, measured = 0;
 export function measureLight(src, people) {
   const now = performance.now(), first = !measured;
   if (!people.length || now - measured < 200) return;
@@ -35,7 +35,7 @@ export function measureLight(src, people) {
   const level = Math.max(.03, Math.min(.9, levels.reduce((a, b) => a + b) / levels.length));
   // แสงแรง: ลดแสงลงได้ และไม่เพิ่มจนหน้าผากหรือแก้มขาวหาย
   const safe = Math.log(1 - .9) / Math.log(1 - Math.max(.1, Math.min(.97, peak)));
-  const want = Math.max(.65, Math.min(CONFIG.maxLight, safe, Math.log(1 - CONFIG.faceLight) / Math.log(1 - level)));
+  const want = Math.max(.75, Math.min(CONFIG.maxLight, safe, Math.log(1 - CONFIG.faceLight) / Math.log(1 - level)));
   auto += (want - auto) * (first ? 1 : .4);
   radius = Math.max(1.5, people.reduce((a, m) => a + m.head, 0) / people.length * .035);
 }
@@ -57,7 +57,9 @@ float skin(vec3 c){
 void main(){
   vec3 c=texture(m,uv).rgb, raw=c, sum=c;
   // ขอบตัวคน: เกลี่ยรอยหยักของภาพตัด โดยยึดขอบสีจริงจากกล้อง
-  float cover=texture(cutout,uv).a, cw=1.;
+  float cover=1., cw=1.;
+  if(edge.x>0.){
+  cover=texture(cutout,uv).a;
   for(int i=0;i<16;i++){
     float a=float(i)*2.39996, d=sqrt((float(i)+.5)/16.); vec2 at=uv+vec2(cos(a),sin(a))*d*edge;
     vec3 q=texture(m,at).rgb-raw; float w=exp(-dot(q,q)*gain*gain*14.)+.04;
@@ -65,6 +67,7 @@ void main(){
   }
   cover=smoothstep(.3,.72,cover/cw);
   if(cover<=0.){ o=vec4(0); return; }
+  }
   // ผิวเนียน: เกลี่ยเฉพาะรอยจาง ๆ บนผิว ยิ่งเพิ่มแสงมากยิ่งระวัง ตา คิ้ว ผม จึงไม่เบลอ
   float n=1., y0=luma(c), k=.026+.035/max(gain,1.), dim=clamp((gain-1.8)/3.,0.,1.); // dim = ห้องมืด ภาพมีเม็ดนอยส์มาก
   for(int i=0;i<14;i++){
@@ -120,7 +123,7 @@ function setup() {
 out.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gpu = null; broken = true; });
 out.addEventListener('webglcontextrestored', () => { broken = false; });
 
-// วาดเฉพาะตัวคนที่แต่งแล้วลงใน ctx เต็มผืน / scale = ขนาดในภาพจริงเทียบกับภาพกล้อง ใช้คุมระยะความคม
+// วาดภาพกล้องที่แต่งแล้วลงใน ctx เต็มผืน ถ้ามี mask จะเหลือเฉพาะตัวคน / scale = ขนาดในภาพจริงเทียบกับภาพกล้อง ใช้คุมระยะความคม
 export function paintPortrait(ctx, src, mask, scale = 1) {
   const g = gain(), W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'copy';
@@ -131,9 +134,9 @@ export function paintPortrait(ctx, src, mask, scale = 1) {
       if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
       gl.viewport(0, 0, w, h);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-      gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mask); gl.activeTexture(gl.TEXTURE0);
-      const near = 1.15 / Math.max(.4, Math.min(1, scale)), step = 1.6 / mask.width;
-      gl.uniform2f(at('fine'), near / src.width, near / src.height); gl.uniform2f(at('edge'), step, step * mask.width / mask.height);
+      if (mask) { gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mask); gl.activeTexture(gl.TEXTURE0); }
+      const near = 1.15 / Math.max(.4, Math.min(1, scale)), step = mask ? 1.6 / mask.width : 0;
+      gl.uniform2f(at('fine'), near / src.width, near / src.height); gl.uniform2f(at('edge'), step, mask ? 1.6 / mask.height : 0);
       gl.uniform1f(at('crisp'), CONFIG.crisp);
       gl.uniform2f(at('px'), radius / src.width, radius / src.height);
       gl.uniform1f(at('gain'), g); gl.uniform1f(at('soft'), CONFIG.smoothSkin); gl.uniform1f(at('vivid'), CONFIG.vivid);
@@ -148,5 +151,5 @@ export function paintPortrait(ctx, src, mask, scale = 1) {
   ctx.globalCompositeOperation = 'screen';
   for (let k = g - 1; k > .01; k -= 1) { ctx.globalAlpha = Math.min(1, k); ctx.drawImage(src, 0, 0, W, H); }
   ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask, 0, 0, W, H);
+  if (mask) { ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask, 0, 0, W, H); }
 }

@@ -1,7 +1,8 @@
-import { CAST, SCENES } from './config.js?v=261227180439';
-import { paintPortrait } from './portrait.js?v=261227180439';
+import { CAST, SCENES } from './config.js?v=261227182539';
+import { paintPortrait } from './portrait.js?v=261227182539';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
+const logo = load('./assets/logo.webp');
 const dino = Object.fromEntries(['blue', 'grey', 'pink', 'orange'].map((id) => [id, load(`./assets/dino-${id}.webp`)]));
 
 // ฉากโหลดเมื่อเลือก ฉากใหม่ยังไม่มาก็ใช้ฉากเดิมไปก่อน
@@ -12,16 +13,34 @@ export async function pickScene(id) {
   wanted = s.id;
   const b = backs[s.id] ||= { ...s, pic: load(`./assets/${s.img}`) };
   try { await b.pic.decode(); } catch (e) { delete backs[s.id]; throw e; }
+  b.clean ||= withoutLogo(b);
   if (wanted === s.id) back = b;
 }
-export const artReady = Promise.all([pickScene(SCENES[0].id), ...Object.values(dino).map((i) => i.decode())]);
+export const artReady = Promise.all([pickScene(SCENES[0].id), logo.decode(), ...Object.values(dino).map((i) => i.decode())]);
 
-const cut = document.createElement('canvas'), glow = document.createElement('canvas');
+const cam = document.createElement('canvas'), cut = document.createElement('canvas');
 const rnd = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
-function drawCave(ctx, W, H) {
+// ลบโลโก้ที่ฝังอยู่ในภาพฉาก โดยยืมผนังถ้ำข้าง ๆ มาปิด กรอบรูปจะใช้โลโก้แยกแทน
+function withoutLogo({ pic, logo: box }) {
+  if (!box) return pic;
+  const c = document.createElement('canvas'), p = document.createElement('canvas');
+  c.width = pic.width; c.height = pic.height;
+  const [x, y, w, h] = box.map((v, i) => Math.round(v * (i % 2 ? pic.height : pic.width)));
+  p.width = w; p.height = h;
+  const q = p.getContext('2d'); q.drawImage(pic, x - w, y, w, h, 0, 0, w, h);
+  q.globalCompositeOperation = 'destination-in'; // ขอบจางสามด้าน (ด้านบนชิดขอบภาพ)
+  for (const [x1, y1, stops] of [[w, 0, [[0, 0], [.1, 1], [.9, 1], [1, 0]]], [0, h, [[0, 1], [.9, 1], [1, 0]]]]) {
+    const g = q.createLinearGradient(0, 0, x1, y1);
+    stops.forEach(([at, a]) => g.addColorStop(at, `rgba(0,0,0,${a})`));
+    q.fillStyle = g; q.fillRect(0, 0, w, h);
+  }
+  const o = c.getContext('2d'); o.drawImage(pic, 0, 0); o.drawImage(p, x, y);
+  return c;
+}
+function drawBack(ctx, W, H, clean) {
   // ครอปโดยยึดกึ่งกลางโลโก้ โลโก้จึงอยู่ครบทุกขนาดจอ
-  const p = back.pic, w = Math.min(p.width, p.height * W / H), h = w * H / W;
+  const p = clean ? back.clean : back.pic, w = Math.min(p.width, p.height * W / H), h = w * H / W;
   ctx.drawImage(p, Math.max(0, Math.min(p.width - w, back.center * p.width - w / 2)), 0, w, h, 0, 0, W, H);
 }
 function shadow(ctx, x, y, w, a = .6) {
@@ -35,7 +54,7 @@ function shadow(ctx, x, y, w, a = .6) {
 const FIELDS = ['x', 'foot', 'h'];
 let layout = {};
 try {
-  const saved = JSON.parse(localStorage.getItem('layout')) || {};
+  const saved = JSON.parse(localStorage.getItem('layout2')) || {};
   for (const mode of ['portrait', 'landscape']) for (const { id } of CAST[mode]) {
     const c = saved[mode]?.[id];
     if (c && FIELDS.every((k) => Number.isFinite(c[k]))) (layout[mode] ||= {})[id] = c;
@@ -43,16 +62,17 @@ try {
 } catch { /* โหมดส่วนตัว หรือข้อมูลเสีย: ใช้ตำแหน่งเดิม */ }
 const modeOf = (W, H) => W > H ? 'landscape' : 'portrait';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const usesMask = (W, H) => castFor(W, H).some((c) => !c.front); // มีตัวละครอยู่หลังคน จึงต้องตัดตัวคน
 export const customised = (W, H) => Boolean(layout[modeOf(W, H)]);
 // เรียงตามระดับเท้า ตัวที่ยืนต่ำกว่าอยู่หน้ากว่า
-const castFor = (W, H, home) => (home && W <= H ? CAST.home : CAST[modeOf(W, H)])
+const castFor = (W, H, home) => (home ? W > H ? CAST.homeWide : CAST.home : CAST[modeOf(W, H)])
   .map((c, i) => ({ ...c, ...(home ? null : layout[modeOf(W, H)]?.[c.id]), i })).sort((a, b) => a.foot - b.foot);
 export const getDino = (id, W, H) => castFor(W, H).find((c) => c.id === id);
 export function setDino(id, W, H, change) {
   const mode = modeOf(W, H), base = CAST[mode].find((c) => c.id === id), now = { ...getDino(id, W, H), ...change };
   (layout[mode] ||= {})[id] = { x: clamp(now.x, .02, .98), foot: clamp(now.foot, .2, 1.12), h: clamp(now.h, base.h * .45, base.h * 1.9), front: Boolean(now.front) };
 }
-export function keepLayout() { try { localStorage.setItem('layout', JSON.stringify(layout)); } catch { /* โหมดส่วนตัว */ } }
+export function keepLayout() { try { localStorage.setItem('layout2', JSON.stringify(layout)); } catch { /* โหมดส่วนตัว */ } }
 export function resetLayout(W, H) { delete layout[modeOf(W, H)]; keepLayout(); }
 function sizeOf(c, W, H, home) {
   // จอแคบ: ย่อตัวละครตามความกว้าง ไม่ให้ล้นขอบ
@@ -100,73 +120,41 @@ function sparkles(ctx, W, H, t, joy) {
   ctx.restore();
 }
 
-// หาขนาดและจุดยืนให้หัวอยู่ใต้โลโก้และเท้าแตะพื้นถ้ำ คืนค่าเป็นสัดส่วนของภาพ
-export function placePeople(people, src, W, H, group) {
-  const wide = W > H, top = group ? group.top : Math.min(...people.map((m) => m.center.y - m.head * 1.15));
-  const feet = people.map((m) => m.p.slice(27, 33)).flat();
-  const standing = group ? group.bottom < src.height * .97 : people.every((m) => m.p[27].v > .5 && m.p[28].v > .5) && Math.max(...feet.map((q) => q.y)) < src.height * .985;
-  const bottom = group && standing ? group.bottom : standing ? Math.max(...feet.map((q) => q.y)) : src.height;
-  const xs = people.flatMap((m) => m.p.filter((q) => q.v > .4).map((q) => q.x).concat(m.center.x - m.head, m.center.x + m.head));
-  const l = group ? group.l : Math.max(0, Math.min(...xs)), r = group ? group.r : Math.min(src.width, Math.max(...xs));
-  const floor = (standing ? wide ? .945 : .925 : 1) * H, headLine = (wide ? .4 : .405) * H;
-  const s = Math.min((floor - headLine) / Math.max(1, bottom - top), (wide ? people.length > 2 || group ? .92 : .68 : .98) * W / (r - l), (group ? 4 : 2.2) * W / src.width);
-  const mid = (l + r) / 2, x = W / 2 + (mid - src.width / 2) * s * .25 - mid * s;
-  return { x: x / W, y: (floor - bottom * s) / H, s: s / W, box: [l, top, r, bottom], feet: standing ? group ? group.bodies.map((b) => ({ x: (b.l + b.r) / 2, w: (b.r - b.l) * .6 })) : people.map((m) => ({ x: (m.p[27].x + m.p[28].x) / 2, w: m.shoulder })) : [] };
+/* ---------- กรอบรูป: ฉากอยู่ชั้นหลัง ภาพกล้องจริงซ้อนด้านหน้า ---------- */
+const TOP = .235, SIDE = .04, LOW = .12; // ที่ว่างด้านบนสำหรับโลโก้ ขอบข้าง และด้านล่างให้ตัวละครยืน เทียบกับความกว้าง (แนวตั้ง)
+// ภาพกล้องไม่ถูกตัดซ้ายขวาเลย คนริมภาพจึงไม่หลุด ตัดได้เฉพาะบนล่างเมื่อภาพสูงเกินกรอบ
+const shownRatio = (wide, camera) => wide ? Math.max(camera, 4 / 3) : Math.max(camera, .68);
+export const frameRatio = (wide, camera) => wide ? 3 / 2 : Math.max(.54, Math.min(.68, 1 / (TOP + (1 - SIDE * 2) / shownRatio(false, camera) + LOW)));
+export function windowOf(W, H, camera) {
+  const wide = W > H, top = wide ? H * .165 : W * TOP, side = wide ? H * .2 : W * SIDE, low = wide ? H * .04 : W * LOW, a = shownRatio(wide, camera);
+  const w = Math.min(W - side * 2, (H - top - low) * a), h = w / a;
+  return { x: (W - w) / 2, y: top + (H - top - low - h) * (wide ? .5 : .4), w, h };
 }
-export const flipPlace = (f, srcW) => ({ ...f, x: 1 - f.x - srcW * f.s, box: [srcW - f.box[2], f.box[1], srcW - f.box[0], f.box[3]], feet: f.feet.map((q) => ({ ...q, x: srcW - q.x })) });
-
-// แสงนวลอยู่หลังไดโนเสาร์ด้วย สีตัวละครจึงไม่ซีด
-function backlight(ctx, W, H, place) {
-  const s = place.s * W, x = place.x * W, y = place.y * H;
-  // แสงนวลด้านหลัง แยกตัวคนออกจากถ้ำที่มืด
-  const cx = x + (place.box[0] + place.box[2]) / 2 * s, cy = y + (place.box[1] + place.box[3]) / 2 * s;
-  const rx = (place.box[2] - place.box[0]) * s * .5 + W * .16, ry = (place.box[3] - place.box[1]) * s * .5 + H * .08;
-  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.translate(cx, cy); ctx.scale(rx, ry);
-  const halo = ctx.createRadialGradient(0, 0, .2, 0, 0, 1);
-  halo.addColorStop(0, `rgba(${back.light},.5)`); halo.addColorStop(.6, `rgba(${back.light},.24)`); halo.addColorStop(1, `rgba(${back.light},0)`);
-  ctx.fillStyle = halo; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
+function drawLogo(ctx, W, H) {
+  const h = W > H ? H * .225 : W * .3, w = h * logo.width / logo.height;
+  ctx.drawImage(logo, (W - w) / 2, (W > H ? H : W) * .012, w, h);
 }
 
 let drawn = null;
-// ตัวคนที่ล้นขอบกล้องซ้ายขวา: ไล่ให้จางหาย แทนรอยตัดเส้นตรง
-function feather(c, w, h) {
-  c.globalCompositeOperation = 'destination-out';
-  for (const [from, to] of [[0, w * .1], [w, w * .9]]) {
-    const g = c.createLinearGradient(from, 0, to, 0);
-    g.addColorStop(0, '#000'); g.addColorStop(.15, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g; c.fillRect(Math.min(from, to), 0, w * .1, h);
+// ภาพสดทำที่ความละเอียดพอดีจอ และทำใหม่เฉพาะเมื่อกล้องส่งเฟรมใหม่ / ภาพที่บันทึกทำเต็มความละเอียด
+function develop(src, mask, scale, stamp) {
+  if (stamp !== undefined && stamp === drawn) return;
+  const k = stamp === undefined ? 1 : Math.min(1, 1280 / Math.max(src.width, src.height)), w = Math.round(src.width * k), h = Math.round(src.height * k);
+  for (const c of [cam, cut]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  paintPortrait(cam.getContext('2d'), src, null, scale);
+  if (mask) {
+    const c = cut.getContext('2d');
+    if (stamp === undefined) paintPortrait(c, src, mask, scale); // ขอบละเอียดเฉพาะภาพที่บันทึก
+    else {
+      c.globalCompositeOperation = 'copy'; c.drawImage(cam, 0, 0);
+      c.globalCompositeOperation = 'destination-in'; c.drawImage(mask, 0, 0, w, h);
+    }
   }
-}
-function drawPeople(ctx, W, H, src, mask, place, stamp) {
-  const c = cut.getContext('2d'), w = src.width, h = src.height;
-  // ภาพสดทำที่ความละเอียดพอดีจอ และทำใหม่เฉพาะเมื่อกล้องส่งเฟรมใหม่ / ภาพที่บันทึกทำเต็มความละเอียด
-  if (stamp === undefined || stamp !== drawn) {
-    const k = stamp === undefined ? 1 : Math.min(1, 1280 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
-    if (cut.width !== cw || cut.height !== ch) { cut.width = cw; cut.height = ch; }
-    paintPortrait(c, src, mask, place.s * W);
-    feather(c, cw, ch);
-    drawn = stamp;
-  }
-
-  if (glow.width !== mask.width || glow.height !== mask.height) { glow.width = mask.width; glow.height = mask.height; }
-  const q = glow.getContext('2d');
-  q.globalCompositeOperation = 'copy'; q.drawImage(mask, 0, 0);
-  feather(q, glow.width, glow.height);
-  q.globalCompositeOperation = 'source-in'; q.fillStyle = `rgb(${back.light})`; q.fillRect(0, 0, glow.width, glow.height);
-
-  const s = place.s * W, x = place.x * W, y = place.y * H;
-  place.feet.forEach((f) => shadow(ctx, x + f.x * s, H * (W > H ? .94 : .92), f.w * s * 1.1, .75));
-  ctx.globalAlpha = .075;
-  for (let i = 0; i < 16; i++) {
-    const a = i / 8 * Math.PI * 2, e = Math.min(W, H) * (i < 8 ? .004 : .009);
-    ctx.drawImage(glow, x + Math.cos(a) * e, y + Math.sin(a) * e, w * s, h * s);
-  }
-  ctx.globalAlpha = 1;
-  ctx.drawImage(cut, x, y, w * s, h * s);
+  drawn = stamp ?? null;
 }
 
-// ลำดับชั้น: ถ้ำ > แสงและละออง > ไดโนเสาร์แถวหลัง > คน > ไดโนเสาร์แถวหน้า
-export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0, t, home, preview, stamp, held, mirror }) {
+// ลำดับชั้น: ฉาก > ภาพกล้องจริง > ไดโนเสาร์แถวหลัง > คน > ไดโนเสาร์แถวหน้า > โลโก้
+export function renderScene(ctx, W, H, { src, mask, joy = 0, t, home, stamp, held, mirror }) {
   const cast = castFor(W, H, home);
   const dinos = (front) => {
     ctx.save();
@@ -175,21 +163,24 @@ export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0,
     ctx.restore();
   };
   ctx.save(); ctx.imageSmoothingQuality = 'high';
-  const plain = people.length && !mask; // เครื่องตัดตัวคนไม่ได้: ใช้ภาพกล้องเต็มจอแทนถ้ำ
-  if (plain) {
-    const k = Math.max(W / src.width, H / src.height), w = src.width * k, h = src.height * k;
-    ctx.drawImage(src, (W - w) / 2, (H - h) / 2, w, h);
-  } else drawCave(ctx, W, H);
-  if (mask && place) backlight(ctx, W, H, place);
+  drawBack(ctx, W, H, !home);
   sparkles(ctx, W, H, t, joy);
-  if (!plain) dinos(false);
-  if (mask && place) drawPeople(ctx, W, H, src, mask, place, stamp);
+  if (home) { dinos(false); dinos(true); ctx.restore(); return; }
+
+  const f = windowOf(W, H, src.width / src.height), line = Math.min(W, H) * .007, r = Math.min(W, H) * .022;
+  const behind = mask && cast.some((c) => !c.front);
+  develop(src, behind ? mask : null, f.w / src.width, stamp);
+  const shot = (pic) => {
+    const h = pic.width * f.h / f.w;
+    ctx.save(); ctx.beginPath(); ctx.roundRect(f.x, f.y, f.w, f.h, r); ctx.clip();
+    ctx.drawImage(pic, 0, (pic.height - h) / 2, pic.width, h, f.x, f.y, f.w, f.h); ctx.restore();
+  };
+  ctx.save(); ctx.shadowColor = 'rgba(4,1,20,.75)'; ctx.shadowBlur = line * 5; ctx.shadowOffsetY = line * 1.5;
+  ctx.fillStyle = '#F6C04A'; ctx.beginPath(); ctx.roundRect(f.x - line, f.y - line, f.w + line * 2, f.h + line * 2, r + line); ctx.fill(); ctx.restore();
+  shot(cam);
+  dinos(false);
+  if (behind) shot(cut);
+  drawLogo(ctx, W, H);
   dinos(true);
-  if (preview && src && !people.length) {
-    // ยังไม่เจอคน: โชว์ภาพกล้องเล็ก ๆ ให้จัดตัวเองเข้ากล้อง
-    const h = H * .3, w = h * src.width / src.height, x = (W - w) / 2, y = H * .47;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, h * .07); ctx.save(); ctx.clip(); ctx.drawImage(src, x, y, w, h); ctx.restore();
-    ctx.strokeStyle = '#F6C04A'; ctx.lineWidth = H * .006; ctx.stroke();
-  }
   ctx.restore();
 }

@@ -1,7 +1,7 @@
-import { CONFIG, SCENES } from './config.js?v=261227180439';
-import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227180439';
-import { measureLight, changeLight, STEPS } from './portrait.js?v=261227180439';
-import { renderScene, placePeople, flipPlace, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, pickScene } from './scene.js?v=261227180439';
+import { CONFIG, SCENES } from './config.js?v=261227182539';
+import { loadVision, resetTracking, track, handUp } from './vision.js?v=261227182539';
+import { measureLight, changeLight, STEPS } from './portrait.js?v=261227182539';
+import { renderScene, frameRatio, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, usesMask, pickScene } from './scene.js?v=261227182539';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'scenes', 'play', 'result'];
@@ -10,9 +10,9 @@ const src = document.createElement('canvas');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const cam = new URLSearchParams(location.search).get('cam');
 
-let page = 'home', stream = null, request = 0, visionError = false;
+let page = 'home', stream = null, request = 0;
 let facing = cam === 'back' ? 'environment' : cam === 'front' ? 'user' : CONFIG.camera;
-let charge = 0, last = 0, lastFrame = -1, scene = null, counting = 0, place = null, url = null, file = null, idle = 0;
+let charge = 0, last = 0, lastFrame = -1, scene = null, counting = 0, url = null, file = null, idle = 0;
 
 function go(next) { if (location.hash === `#/${next}`) show(next); else location.hash = `#/${next}`; }
 function show(next) {
@@ -69,7 +69,7 @@ function notify(text, retry = false) {
 }
 function stopCamera() {
   request++; stream?.getTracks().forEach((t) => t.stop());
-  stream = null; video.srcObject = null; scene = null; place = null; lastFrame = -1;
+  stream = null; video.srcObject = null; scene = null; lastFrame = -1;
 }
 async function startCamera() {
   stopCamera(); resetTracking(); fit();
@@ -78,9 +78,9 @@ async function startCamera() {
   view.getContext('2d').clearRect(0, 0, view.width, view.height);
   if (!navigator.mediaDevices?.getUserMedia) return notify('เปิดกล้องไม่ได้ ลองเปิดลิงก์นี้ใน Safari หรือ Chrome');
   notify('กำลังเปิดกล้อง กดอนุญาตเมื่อเครื่องถาม');
-  loadVision().then(() => { visionError = false; }, () => { visionError = true; });
+  loadVision().catch((e) => console.warn(e)); // โหลดไม่ได้ก็ยังถ่ายด้วยปุ่มได้
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4 / 3 } } });
     if (mine !== request) return s.getTracks().forEach((t) => t.stop());
     stream = s; video.srcObject = s;
     await video.play();
@@ -112,12 +112,11 @@ sideways.addEventListener('change', () => shape(sideways.matches)); // หมุ
 function fit() {
   const box = $('#space'), w = box.clientWidth, h = box.clientHeight;
   if (!w || !h) return;
-  const ratio = wide ? 4 / 3 : Math.max(9 / 16, Math.min(3 / 4, w / h));
+  const ratio = frameRatio(wide, video.videoWidth ? video.videoWidth / video.videoHeight : 3 / 4);
   const width = Math.min(w, h * ratio);
   stage.style.width = `${width}px`; stage.style.height = `${width / ratio}px`;
   const long = Math.min(1280, Math.max(width, width / ratio) * Math.min(2, devicePixelRatio));
   view.width = Math.round(ratio > 1 ? long : long * ratio); view.height = Math.round(view.width / ratio);
-  place = null; lastFrame = -1; // จัดจุดยืนใหม่ทันที
   touches.clear(); held = null; showReset();
 }
 
@@ -165,9 +164,10 @@ view.onpointerup = view.onpointercancel = release;
 $('#reset').onclick = () => { resetLayout(view.width, view.height); showReset(); tell('กลับไปตำแหน่งเดิมแล้ว'); };
 
 new ResizeObserver(fit).observe($('#space'));
+video.addEventListener('resize', fit); // รู้ขนาดภาพกล้องแล้ว หรือหมุนเครื่อง: กรอบปรับตามภาพ
 
 function grab() {
-  // ใช้ภาพกล้องเต็มเฟรมเสมอ ตัวคนถูกตัดไปวางในฉากอยู่แล้ว กลุ่มใหญ่จึงเข้าได้ครบทั้งแนวตั้งและแนวนอน
+  // ใช้ภาพกล้องเต็มเฟรมเสมอ การจัดลงกรอบอยู่ที่ windowOf ใน scene.js
   const vw = video.videoWidth, vh = video.videoHeight, k = Math.min(1, 1920 / Math.max(vw, vh)), W = Math.round(vw * k), H = Math.round(vh * k);
   if (src.width !== W || src.height !== H) { src.width = W; src.height = H; resetTracking(); }
   const c = src.getContext('2d');
@@ -184,18 +184,16 @@ function drawHome(now) {
   renderScene(homeView.getContext('2d'), w, h, { t: calm ? 1 : now / 1000, home: true });
 }
 
-// ค่อย ๆ เลื่อนไปหาจุดยืนใหม่ คนในภาพจะไม่กระตุก
-function follow(next) {
-  if (!next) { place = null; return; }
-  if (!place) { place = next; return; }
-  const ease = (a, b) => a + (b - a) * .14;
-  place = { x: ease(place.x, next.x), y: ease(place.y, next.y), s: ease(place.s, next.s), box: next.box, feet: next.feet };
-  // เห็นแค่ครึ่งตัว: ขอบล่างต้องชิดขอบภาพเสมอ ตัวจะไม่ลอย
-  if (!next.feet.length) place.y = Math.max(place.y, 1 - src.height * place.s * view.width / view.height);
+let looked = 0, lookCost = 0;
+function look() {
+  let seen = { people: [], mask: null };
+  try { seen = track(src, usesMask(view.width, view.height)); } catch (e) { console.error(e); }
+  measureLight(src, seen.people);
+  return { src, people: seen.people, mask: seen.people.length ? seen.mask : null };
 }
 
 let artOk = false;
-artReady.then(() => { artOk = true; }, () => { visionError = true; });
+artReady.then(() => { artOk = true; }, () => { $('#cue').textContent = 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่'; });
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -205,19 +203,21 @@ function frame(now) {
   if (video.currentTime !== lastFrame) {
     lastFrame = video.currentTime;
     grab();
-    let seen = { people: [], mask: null };
-    try { seen = track(src); } catch (e) { console.error(e); }
-    scene = { src, ...seen };
-    if (seen.mask) measureLight(src, seen.people);
-    follow(seen.people.length && seen.mask ? placePeople(seen.people, src, view.width, view.height, seen.box) : null);
+    // เครื่องช้า: หาคนเป็นระยะ ภาพสดจึงยังลื่น
+    if (!scene || now - looked > lookCost * (usesMask(view.width, view.height) ? 0 : 2)) {
+      const from = performance.now();
+      scene = look();
+      lookCost = performance.now() - from; if (lookCost < 25) lookCost = 0;
+      looked = now;
+    }
   }
   if (!scene) return;
   const hit = !held && scene.people.some(handUp);
   if (!counting) charge = Math.max(0, Math.min(1, charge + (hit ? dt / 1.1 : -dt / .6)));
-  renderScene(view.getContext('2d'), view.width, view.height, { ...scene, place, joy: charge, t: now / 1000, preview: true, stamp: lastFrame, held });
-  $('#meter').style.transform = `scaleX(${visionReady() ? charge : loadProgress()})`;
-  const cue = held ? 'ลากไปวาง หรือใช้สองนิ้วย่อขยาย' : now < toldUntil ? told : visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? `กำลังเปิดประตูถ้ำ ${Math.round(loadProgress() * 100)}%`
-    : counting ? 'มองกล้องแล้วยิ้ม' : !scene.people.length ? 'ยืนให้กล้องเห็นตัว' : hit ? 'ค้างมือไว้' : !movedOnce && now % 8000 > 4000 ? 'ลากไดโนเสาร์ไปวางได้' : CONFIG.autoShoot && scene.people.some((m) => !m.guessed) ? 'ยกมือค้างไว้เพื่อถ่ายรูป' : 'กดปุ่มเพื่อถ่ายรูป';
+  renderScene(view.getContext('2d'), view.width, view.height, { ...scene, joy: charge, t: now / 1000, stamp: lastFrame, held });
+  $('#meter').style.transform = `scaleX(${charge})`;
+  const cue = held ? 'ลากไปวาง หรือใช้สองนิ้วย่อขยาย' : now < toldUntil ? told
+    : counting ? 'มองกล้องแล้วยิ้ม' : hit ? 'ค้างมือไว้' : !movedOnce && now % 8000 > 4000 ? 'ลากไดโนเสาร์ไปวางได้' : CONFIG.autoShoot && scene.people.some((m) => !m.guessed) ? 'ยกมือค้างไว้เพื่อถ่ายรูป' : 'กดปุ่มเพื่อถ่ายรูป';
   if ($('#cue').textContent !== cue) $('#cue').textContent = cue;
   if (CONFIG.autoShoot && charge >= 1 && !counting) countdown();
 }
@@ -262,19 +262,19 @@ const mirrored = (c) => {
   const x = o.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(c, 0, 0); return o;
 };
 async function makeCard() {
-  const wide = view.width > view.height, W = wide ? 1800 : 1200, H = Math.round(W * view.height / view.width);
+  const wide = view.width > view.height, W = wide ? 2000 : 1500, H = Math.round(W * view.height / view.width);
   // กล้องหน้าแสดงแบบกระจก แต่ภาพที่ได้กลับด้านให้อ่านตัวหนังสือบนเสื้อออก
-  let s = { ...scene, place };
-  if (facing === 'user') s = { src: mirrored(s.src), mask: s.mask && mirrored(s.mask), people: s.people.map((m) => flip(m, src.width)), place: place && flipPlace(place, src.width) };
+  let s = look(); // หาคนใหม่จากเฟรมที่บันทึกจริง ขอบตัวคนจึงตรงกัน
+  if (facing === 'user') s = { src: mirrored(s.src), mask: s.mask && mirrored(s.mask) };
   const card = document.createElement('canvas'); card.width = W; card.height = H;
-  renderScene(card.getContext('2d'), W, H, { ...s, joy: .35, mirror: facing === 'user' && customised(W, H), t: performance.now() / 1000 });
+  renderScene(card.getContext('2d'), W, H, { ...s, joy: .35, mirror: facing === 'user', t: performance.now() / 1000 });
   return new Promise((ok, no) => card.toBlob((b) => b ? ok(b) : no(new Error('toBlob')), 'image/jpeg', .92));
 }
 
 shape(wide);
 show('home');
 if (location.hash && location.hash !== '#/home') location.replace('#/home');
-loadVision().catch(() => { visionError = true; });
+loadVision().catch(() => {});
 requestAnimationFrame(frame);
 // เก็บไฟล์ใหญ่ไว้ในเครื่อง เปิดครั้งต่อไปไม่ต้องโหลดใหม่
 navigator.serviceWorker?.register('./sw.js').catch(() => {});

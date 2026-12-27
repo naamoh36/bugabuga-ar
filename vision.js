@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=261227180439';
-import { grouping, loadGroup, resetGroup, seeGroup } from './group.js?v=261227180439';
+import { CONFIG } from './config.js?v=261227182539';
+import { grouping, loadGroup, resetGroup, seeGroup } from './group.js?v=261227182539';
 
 let noMask = false, turn = 0, poseMask = false, landmarker = null, loading = null;
 const small = document.createElement('canvas');
@@ -58,18 +58,18 @@ export const visionReady = () => Boolean(landmarker);
 export function resetTracking() { people = []; resetGroup(); }
 
 // คืนตำแหน่งคนในหน่วยพิกเซลของ src พร้อมภาพตัดตัวคน
-export function track(src) {
+export function track(src, needMask = true) {
   if (!landmarker) return { people: [], mask: null };
   const k = Math.min(1, 512 / Math.max(src.width, src.height));
   const w = Math.round(src.width * k), h = Math.round(src.height * k);
   if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
   small.getContext('2d').drawImage(src, 0, 0, w, h);
   // โหมดกลุ่ม: ตัวตัดภาพกลุ่มทำงานทุกเฟรม เครื่องตามท่าทำทุกสี่เฟรม ภาพจึงลื่น
-  if (grouping() && turn++ % 4) return seeGroup(src, people.map(measure).filter(Boolean), poseMask ? mask : null, paintMask) || { people: people.map(measure).filter(Boolean), mask: poseMask ? mask : null };
+  if (needMask && grouping() && turn++ % 4) return seeGroup(src, people.map(measure).filter(Boolean), poseMask ? mask : null, paintMask) || { people: people.map(measure).filter(Boolean), mask: poseMask ? mask : null };
   let found = [], hasMask = false;
   landmarker.detectForVideo(small, performance.now(), (r) => {
     found = r.landmarks.map((l) => l.map((p) => ({ x: p.x * src.width, y: p.y * src.height, v: p.visibility ?? 1 })));
-    if (r.segmentationMasks?.length) { paintMask(r.segmentationMasks, mask); hasMask = true; }
+    if (needMask && r.segmentationMasks?.length) { paintMask(r.segmentationMasks, mask); hasMask = true; }
   });
   poseMask = hasMask;
   const prev = people;
@@ -79,7 +79,7 @@ export function track(src) {
   });
   const known = people.map(measure).filter(Boolean);
   let group = null;
-  if (!noMask) try { group = seeGroup(src, known, hasMask ? mask : null, paintMask); } catch (e) { console.warn(e); }
+  if (!noMask && needMask) try { group = seeGroup(src, known, hasMask ? mask : null, paintMask); } catch (e) { console.warn(e); }
   return group || { people: known, mask: hasMask ? mask : null };
 }
 
@@ -145,8 +145,3 @@ function measure(p) {
 
 // ยกมือข้างใดข้างหนึ่งสูงกว่าระดับตา
 export const handUp = ({ p, center, head }) => [15, 16].some((i) => p[i].v > .5 && p[i].y < center.y - head * .1);
-
-export function flip(m, W) {
-  const f = (q) => ({ ...q, x: W - q.x });
-  return { ...m, p: m.p.map(f), neck: f(m.neck), center: f(m.center), hands: m.hands.map(f), up: { x: -m.up.x, y: m.up.y }, roll: -m.roll };
-}

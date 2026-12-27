@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { loadVision, visionReady, resetTracking, track, handUp, flip } from './vision.js';
-import { renderScene, placePeople, flipPlace, artReady } from './scene.js';
+import { renderScene, placePeople, measureLight, flipPlace, artReady } from './scene.js';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'play', 'result'];
@@ -102,7 +102,7 @@ function follow(next) {
   if (!next) { place = null; return; }
   if (!place) { place = next; return; }
   const ease = (a, b) => a + (b - a) * .14;
-  place = { x: ease(place.x, next.x), y: ease(place.y, next.y), s: ease(place.s, next.s), feet: next.feet };
+  place = { x: ease(place.x, next.x), y: ease(place.y, next.y), s: ease(place.s, next.s), box: next.box, feet: next.feet };
 }
 
 let artOk = false;
@@ -119,6 +119,7 @@ function frame(now) {
     let seen = { people: [], mask: null };
     try { seen = track(src); } catch (e) { console.error(e); }
     scene = { src, ...seen };
+    if (seen.mask) measureLight(src, seen.mask, seen.people);
     follow(seen.people.length && seen.mask ? placePeople(seen.people, src, view.width, view.height) : null);
   }
   if (!scene) return;

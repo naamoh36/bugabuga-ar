@@ -5,6 +5,8 @@ export const CONFIG = {
   autoShoot: true,        // ยกมือค้างแล้วนับถอยหลังถ่ายให้เอง
   countdown: 3,
   maxPeople: 4,
+  minLight: .3,          // ความสว่างที่เพิ่มให้ตัวคนเสมอ (0 = ไม่เพิ่ม)
+  maxLight: 2,          // เพิ่มได้มากสุดเมื่อห้องมืด
   idleResetSeconds: 90,   // หน้าภาพกลับหน้าแรกเองเมื่อไม่มีใครแตะ (0 = ปิด)
   visionBase: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
   poseModel: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',

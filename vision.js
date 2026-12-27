@@ -12,17 +12,34 @@ async function retry(job, times = 3) {
   }
 }
 
+// ขนาดไฟล์โดยประมาณ ใช้คิดเปอร์เซ็นต์เท่านั้น
+const got = { wasm: 0, model: 0 };
+export const loadProgress = () => landmarker ? 1 : Math.min(.99, got.wasm * .25 + got.model * .7);
+async function download(url, key, size) {
+  return retry(async () => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${key} ${r.status}`);
+    const parts = [], reader = r.body.getReader();
+    for (let n = 0; ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); n += value.length; got[key] = Math.min(1, n / size);
+    }
+    got[key] = 1;
+    return new Blob(parts, { type: key === 'wasm' ? 'application/wasm' : '' });
+  });
+}
+
 export function loadVision() {
   return loading ||= (async () => {
-    const { FilesetResolver, PoseLandmarker } = await retry((n) => import(`${CONFIG.visionBase}/vision_bundle.mjs${n ? `?r=${n}` : ''}`));
+    // โหลดทุกไฟล์พร้อมกัน ไม่ต่อคิว
+    const [{ FilesetResolver, PoseLandmarker }, wasm, model] = await Promise.all([
+      retry((n) => import(`${CONFIG.visionBase}/vision_bundle.mjs${n ? `?r=${n}` : ''}`)),
+      download(`${CONFIG.visionBase}/wasm/vision_wasm_internal.wasm`, 'wasm', 9.4e6),
+      download(CONFIG.poseModel, 'model', 5.8e6).then((b) => b.arrayBuffer()).then((b) => new Uint8Array(b)),
+    ]);
     const files = await FilesetResolver.forVisionTasks(`${CONFIG.visionBase}/wasm`);
-    await retry(async () => { const r = await fetch(files.wasmBinaryPath); if (!r.ok) throw new Error('wasm'); await r.arrayBuffer(); });
-    // โหลดโมเดลแยกก่อน เน็ตหลุดจะได้ลองใหม่ ไม่ตกไปโหมดสำรอง
-    const model = await retry(async () => {
-      const r = await fetch(CONFIG.poseModel);
-      if (!r.ok) throw new Error(`model ${r.status}`);
-      return new Uint8Array(await r.arrayBuffer());
-    });
+    if (files.wasmBinaryPath.endsWith('/vision_wasm_internal.wasm')) files.wasmBinaryPath = URL.createObjectURL(wasm); // ไม่ต้องโหลดซ้ำ
     const make = (delegate, masks) => PoseLandmarker.createFromOptions(files, {
       canvas: document.createElement('canvas'),
       baseOptions: { modelAssetBuffer: model.slice(), delegate },
@@ -31,6 +48,9 @@ export function loadVision() {
     });
     try { landmarker = await make('GPU', true); }
     catch { landmarker = await make('CPU', false); } // โหมดสำรอง: ตามท่าได้ แต่ไม่ตัดตัวคน
+    // วอร์มเครื่องไว้ก่อน เฟรมแรกจากกล้องจะได้ไม่ค้าง
+    small.width = 288; small.height = 512; small.getContext('2d').fillRect(0, 0, 288, 512);
+    try { landmarker.detectForVideo(small, performance.now(), () => {}); } catch (e) { console.warn(e); }
   })().catch((e) => { loading = null; throw e; });
 }
 export const visionReady = () => Boolean(landmarker);

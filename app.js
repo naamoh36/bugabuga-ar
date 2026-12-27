@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { loadVision, visionReady, resetTracking, track, handUp, flip } from './vision.js';
+import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js';
 import { renderScene, placePeople, measureLight, flipPlace, artReady } from './scene.js';
 
 const $ = (s) => document.querySelector(s);
@@ -126,8 +126,8 @@ function frame(now) {
   const hit = scene.people.some(handUp);
   if (!counting) charge = Math.max(0, Math.min(1, charge + (hit ? dt / 1.1 : -dt / .6)));
   renderScene(view.getContext('2d'), view.width, view.height, { ...scene, place, joy: charge, t: now / 1000, preview: true });
-  $('#meter').style.transform = `scaleX(${charge})`;
-  const cue = visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? 'กำลังเปิดประตูถ้ำ'
+  $('#meter').style.transform = `scaleX(${visionReady() ? charge : loadProgress()})`;
+  const cue = visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? `กำลังเปิดประตูถ้ำ ${Math.round(loadProgress() * 100)}%`
     : counting ? 'มองกล้องแล้วยิ้ม' : !scene.people.length ? 'ยืนให้กล้องเห็นตัว' : hit ? 'ค้างมือไว้' : CONFIG.autoShoot ? 'ยกมือค้างไว้เพื่อถ่ายรูป' : 'กดปุ่มเพื่อถ่ายรูป';
   if ($('#cue').textContent !== cue) $('#cue').textContent = cue;
   if (CONFIG.autoShoot && charge >= 1 && !counting) countdown();
@@ -188,3 +188,5 @@ show('home');
 if (location.hash && location.hash !== '#/home') location.replace('#/home');
 loadVision().catch(() => { visionError = true; });
 requestAnimationFrame(frame);
+// เก็บไฟล์ใหญ่ไว้ในเครื่อง เปิดครั้งต่อไปไม่ต้องโหลดใหม่
+navigator.serviceWorker?.register('./sw.js').catch(() => {});

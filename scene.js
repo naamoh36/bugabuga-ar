@@ -1,8 +1,8 @@
 import { CAST, CONFIG } from './config.js';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
-const cave = load('./assets/cave.jpg');
-const dino = Object.fromEntries(['blue', 'grey', 'pink', 'orange'].map((id) => [id, load(`./assets/dino-${id}.png`)]));
+const cave = load('./assets/cave.webp');
+const dino = Object.fromEntries(['blue', 'grey', 'pink', 'orange'].map((id) => [id, load(`./assets/dino-${id}.webp`)]));
 export const artReady = Promise.all([cave, ...Object.values(dino)].map((i) => i.decode()));
 
 const LOGO_X = 1140; // กึ่งกลางโลโก้ในภาพถ้ำ ครอปภาพโดยยึดจุดนี้ โลโก้จึงอยู่ครบทุกขนาดจอ

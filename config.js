@@ -9,7 +9,8 @@ export const CONFIG = {
   maxLight: 2,          // เพิ่มได้มากสุดเมื่อห้องมืด
   idleResetSeconds: 90,   // หน้าภาพกลับหน้าแรกเองเมื่อไม่มีใครแตะ (0 = ปิด)
   visionBase: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
-  poseModel: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
+  // lite = 5.8 MB โหลดเร็ว / full = 9.4 MB (เปลี่ยนคำว่า lite เป็น full ทั้งสองจุด)
+  poseModel: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
 };
 
 // ตำแหน่งตัวละคร เป็นสัดส่วนของภาพ: x = กึ่งกลาง, foot = ระดับเท้า, h = ความสูง, front = ยืนหน้าคน

@@ -1,18 +1,28 @@
-import { CAST } from './config.js?v=261227174948';
-import { paintPortrait } from './portrait.js?v=261227174948';
+import { CAST, SCENES } from './config.js?v=261227175704';
+import { paintPortrait } from './portrait.js?v=261227175704';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
-const cave = load('./assets/cave.webp');
 const dino = Object.fromEntries(['blue', 'grey', 'pink', 'orange'].map((id) => [id, load(`./assets/dino-${id}.webp`)]));
-export const artReady = Promise.all([cave, ...Object.values(dino)].map((i) => i.decode()));
 
-const LOGO_X = 1140; // กึ่งกลางโลโก้ในภาพถ้ำ ครอปภาพโดยยึดจุดนี้ โลโก้จึงอยู่ครบทุกขนาดจอ
+// ฉากโหลดเมื่อเลือก ฉากใหม่ยังไม่มาก็ใช้ฉากเดิมไปก่อน
+const backs = {};
+let back = null, wanted = null;
+export async function pickScene(id) {
+  const s = SCENES.find((c) => c.id === id) || SCENES[0];
+  wanted = s.id;
+  const b = backs[s.id] ||= { ...s, pic: load(`./assets/${s.img}`) };
+  try { await b.pic.decode(); } catch (e) { delete backs[s.id]; throw e; }
+  if (wanted === s.id) back = b;
+}
+export const artReady = Promise.all([pickScene(SCENES[0].id), ...Object.values(dino).map((i) => i.decode())]);
+
 const cut = document.createElement('canvas'), glow = document.createElement('canvas');
 const rnd = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 function drawCave(ctx, W, H) {
-  const w = Math.min(cave.width, cave.height * W / H), h = w * H / W;
-  ctx.drawImage(cave, Math.max(0, Math.min(cave.width - w, LOGO_X - w / 2)), 0, w, h, 0, 0, W, H);
+  // ครอปโดยยึดกึ่งกลางโลโก้ โลโก้จึงอยู่ครบทุกขนาดจอ
+  const p = back.pic, w = Math.min(p.width, p.height * W / H), h = w * H / W;
+  ctx.drawImage(p, Math.max(0, Math.min(p.width - w, back.center * p.width - w / 2)), 0, w, h, 0, 0, W, H);
 }
 function shadow(ctx, x, y, w, a = .6) {
   ctx.save(); ctx.translate(x, y); ctx.scale(1, .17);
@@ -113,7 +123,7 @@ function backlight(ctx, W, H, place) {
   const rx = (place.box[2] - place.box[0]) * s * .5 + W * .16, ry = (place.box[3] - place.box[1]) * s * .5 + H * .08;
   ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.translate(cx, cy); ctx.scale(rx, ry);
   const halo = ctx.createRadialGradient(0, 0, .2, 0, 0, 1);
-  halo.addColorStop(0, 'rgba(150,210,255,.62)'); halo.addColorStop(.6, 'rgba(100,155,255,.32)'); halo.addColorStop(1, 'rgba(60,80,255,0)');
+  halo.addColorStop(0, `rgba(${back.light},.5)`); halo.addColorStop(.6, `rgba(${back.light},.24)`); halo.addColorStop(1, `rgba(${back.light},0)`);
   ctx.fillStyle = halo; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
 }
 
@@ -133,8 +143,7 @@ function drawPeople(ctx, W, H, src, mask, place, stamp) {
   if (stamp === undefined || stamp !== drawn) {
     const k = stamp === undefined ? 1 : Math.min(1, 1280 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
     if (cut.width !== cw || cut.height !== ch) { cut.width = cw; cut.height = ch; }
-    paintPortrait(c, src);
-    c.globalCompositeOperation = 'destination-in'; c.drawImage(mask, 0, 0, cw, ch);
+    paintPortrait(c, src, mask, place.s * W);
     feather(c, cw, ch);
     drawn = stamp;
   }
@@ -143,13 +152,13 @@ function drawPeople(ctx, W, H, src, mask, place, stamp) {
   const q = glow.getContext('2d');
   q.globalCompositeOperation = 'copy'; q.drawImage(mask, 0, 0);
   feather(q, glow.width, glow.height);
-  q.globalCompositeOperation = 'source-in'; q.fillStyle = '#A6E3FF'; q.fillRect(0, 0, glow.width, glow.height);
+  q.globalCompositeOperation = 'source-in'; q.fillStyle = `rgb(${back.light})`; q.fillRect(0, 0, glow.width, glow.height);
 
   const s = place.s * W, x = place.x * W, y = place.y * H;
   place.feet.forEach((f) => shadow(ctx, x + f.x * s, H * (W > H ? .94 : .92), f.w * s * 1.1, .75));
-  ctx.globalAlpha = .11;
+  ctx.globalAlpha = .075;
   for (let i = 0; i < 16; i++) {
-    const a = i / 8 * Math.PI * 2, e = Math.min(W, H) * (i < 8 ? .005 : .011);
+    const a = i / 8 * Math.PI * 2, e = Math.min(W, H) * (i < 8 ? .004 : .009);
     ctx.drawImage(glow, x + Math.cos(a) * e, y + Math.sin(a) * e, w * s, h * s);
   }
   ctx.globalAlpha = 1;

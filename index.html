@@ -9,24 +9,29 @@
 <link rel="icon" href="assets/dino-blue.webp">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
-<link rel="modulepreload" href="config.js?v=261227174948"><link rel="modulepreload" href="vision.js?v=261227174948"><link rel="modulepreload" href="group.js?v=261227174948"><link rel="modulepreload" href="scene.js?v=261227174948"><link rel="modulepreload" href="portrait.js?v=261227174948">
+<link rel="modulepreload" href="config.js?v=261227175704"><link rel="modulepreload" href="vision.js?v=261227175704"><link rel="modulepreload" href="group.js?v=261227175704"><link rel="modulepreload" href="scene.js?v=261227175704"><link rel="modulepreload" href="portrait.js?v=261227175704">
 <link rel="preload" as="image" href="assets/cave.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=261227174948">
+<link rel="stylesheet" href="style.css?v=261227175704">
 </head>
 <body>
 <main>
   <section id="home" class="page">
     <h1 class="sr">Buga Buga NLP Wonder Brain</h1>
     <canvas id="home-view" aria-hidden="true"></canvas>
-    <button class="gold" id="start">เข้าถ้ำไปถ่ายรูป</button>
+    <button class="gold" id="start">เลือกฉากถ่ายรูป</button>
+  </section>
+
+  <section id="scenes" class="page" hidden>
+    <header><button class="icon" id="scenes-back" aria-label="กลับหน้าแรก"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>อยากถ่ายรูปที่ไหน</h2></header>
+    <div id="cards"></div>
   </section>
 
   <section id="play" class="page" hidden>
     <div id="space"><div id="stage">
-      <canvas id="view" aria-label="ภาพสดของคุณในถ้ำคริสตัลกับไดโนเสาร์"></canvas>
+      <canvas id="view" aria-label="ภาพสดของคุณในฉากกับไดโนเสาร์"></canvas>
       <div id="count" aria-live="assertive"></div>
       <div id="notice" role="status"><p></p><button class="gold" id="retry" hidden>ลองอีกครั้ง</button></div>
       <div id="flash"></div>
@@ -42,7 +47,7 @@
       <button class="small" id="reset" hidden>คืนตำแหน่งเดิม</button>
       </div>
       <div class="controls">
-        <button class="icon" id="back" aria-label="กลับหน้าแรก"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="icon" id="back" aria-label="เลือกฉากใหม่"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button class="icon" id="darker" aria-label="ลดแสง"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="3.4"/><path d="M9 6.6v1.2M9 20.2v1.2M1.6 14h1.2M15.2 14h1.2M3.8 8.800l.9.9M13.300 18.300l.9.9M3.800 19.200l.9-.9M16.500 5h6"/></svg></button>
         <button id="shoot" aria-label="ถ่ายภาพ"><i></i></button>
         <button class="icon" id="brighter" aria-label="เพิ่มแสง"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="3.4"/><path d="M9 6.6v1.2M9 20.2v1.2M1.6 14h1.2M15.2 14h1.2M3.8 8.800l.9.9M13.300 18.300l.9.9M3.800 19.200l.9-.9M16.500 5h6M19.500 2v6"/></svg></button>
@@ -52,17 +57,18 @@
   </section>
 
   <section id="result" class="page" hidden>
-    <img id="photo" alt="ภาพของคุณกับไดโนเสาร์ในถ้ำคริสตัล">
+    <img id="photo" alt="ภาพของคุณกับไดโนเสาร์">
     <div class="actions">
       <a class="gold" id="save">บันทึกภาพ</a>
       <button class="line" id="share">แชร์</button>
       <button class="line" id="again">ถ่ายใหม่</button>
+      <button class="plain" id="other">เปลี่ยนฉาก</button>
       <button class="plain" id="home-link">กลับหน้าแรก</button>
       <p id="tip" role="status">บน iPhone กดค้างที่ภาพเพื่อบันทึกลงคลังรูปได้</p>
     </div>
   </section>
 </main>
 <video id="video" playsinline muted></video>
-<script type="module" src="app.js?v=261227174948"></script>
+<script type="module" src="app.js?v=261227175704"></script>
 </body>
 </html>

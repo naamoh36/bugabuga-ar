@@ -1,10 +1,10 @@
-import { CONFIG } from './config.js?v=261227174948';
-import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227174948';
-import { measureLight, changeLight, STEPS } from './portrait.js?v=261227174948';
-import { renderScene, placePeople, flipPlace, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised } from './scene.js?v=261227174948';
+import { CONFIG, SCENES } from './config.js?v=261227175704';
+import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227175704';
+import { measureLight, changeLight, STEPS } from './portrait.js?v=261227175704';
+import { renderScene, placePeople, flipPlace, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, pickScene } from './scene.js?v=261227175704';
 
 const $ = (s) => document.querySelector(s);
-const pages = ['home', 'play', 'result'];
+const pages = ['home', 'scenes', 'play', 'result'];
 const video = $('#video'), view = $('#view'), stage = $('#stage');
 const src = document.createElement('canvas');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -22,10 +22,11 @@ function show(next) {
   clearTimeout(idle);
   counting = 0; $('#count').textContent = '';
   if (next === 'play') { charge = 0; startCamera(); } else stopCamera();
-  if (next === 'result') armIdle();
+  armIdle();
 }
 addEventListener('hashchange', () => show(location.hash.slice(2)));
-$('#back').onclick = $('#home-link').onclick = () => go('home');
+$('#scenes-back').onclick = $('#home-link').onclick = () => go('home');
+$('#back').onclick = $('#other').onclick = $('#start').onclick = () => go('scenes');
 $('#again').onclick = () => go('play');
 $('#switch').onclick = () => { if (counting) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
 $('#retry').onclick = startCamera;
@@ -44,9 +45,23 @@ light(0);
 
 function armIdle() {
   clearTimeout(idle);
-  if (page === 'result' && CONFIG.idleResetSeconds) idle = setTimeout(() => go('home'), CONFIG.idleResetSeconds * 1000);
+  if ((page === 'result' || page === 'scenes') && CONFIG.idleResetSeconds) idle = setTimeout(() => go('home'), CONFIG.idleResetSeconds * 1000);
 }
 addEventListener('pointerdown', armIdle);
+
+/* ---------- เลือกฉาก ---------- */
+let chosen = SCENES[0].id, sceneReady = artReady;
+$('#cards').append(...SCENES.map((s) => {
+  const b = document.createElement('button'), pic = new Image(), name = document.createElement('span');
+  pic.src = `./assets/${s.thumb}`; pic.alt = ''; name.textContent = s.name; b.append(pic, name);
+  b.onclick = () => { choose(s.id); go('play'); };
+  b.dataset.id = s.id; return b;
+}));
+function choose(id) {
+  chosen = id; sceneReady = pickScene(id);
+  sceneReady.catch(() => {});
+  for (const b of $('#cards').children) b.setAttribute('aria-pressed', b.dataset.id === id);
+}
 
 /* ---------- กล้อง ---------- */
 function notify(text, retry = false) {
@@ -69,6 +84,9 @@ async function startCamera() {
     if (mine !== request) return s.getTracks().forEach((t) => t.stop());
     stream = s; video.srcObject = s;
     await video.play();
+    if (mine !== request) return;
+    notify('กำลังเปิดฉาก');
+    try { await sceneReady; } catch { if (mine === request) { stopCamera(); choose(chosen); notify('โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง', true); } return; }
     if (mine !== request) return;
     notify(''); $('#shoot').disabled = false;
   } catch (e) {
@@ -253,7 +271,6 @@ async function makeCard() {
   return new Promise((ok, no) => card.toBlob((b) => b ? ok(b) : no(new Error('toBlob')), 'image/jpeg', .92));
 }
 
-$('#start').onclick = () => go('play');
 shape(wide);
 show('home');
 if (location.hash && location.hash !== '#/home') location.replace('#/home');

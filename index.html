@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buga Buga NLP Wonder Brain AR</title>
+<meta name="description" content="เข้าถ้ำคริสตัลไปถ่ายรูปกับแก๊งไดโนเสาร์ Buga Buga">
+<meta name="theme-color" content="#0D0730">
+<link rel="icon" href="assets/dino-blue.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="home" class="page">
+    <h1 class="sr">Buga Buga NLP Wonder Brain</h1>
+    <canvas id="home-view" aria-hidden="true"></canvas>
+    <button class="gold" id="start">เข้าถ้ำไปถ่ายรูป</button>
+  </section>
+
+  <section id="play" class="page" hidden>
+    <div id="space"><div id="stage">
+      <canvas id="view" aria-label="ภาพสดของคุณในถ้ำคริสตัลกับไดโนเสาร์"></canvas>
+      <div id="count" aria-live="assertive"></div>
+      <div id="notice" role="status"><p></p><button class="gold" id="retry" hidden>ลองอีกครั้ง</button></div>
+      <div id="flash"></div>
+    </div></div>
+    <footer class="deck">
+      <p id="cue" role="status"></p>
+      <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+      <div class="controls">
+        <button class="icon" id="back" aria-label="กลับหน้าแรก"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="shoot" aria-label="ถ่ายภาพ"><i></i></button>
+        <button class="icon" id="switch" aria-label="สลับกล้องหน้าและหลัง"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-5l2 2M20 3v5h-5M20 13a8 8 0 0 1-14 5l-2-2M4 21v-5h5"/></svg></button>
+      </div>
+    </footer>
+  </section>
+
+  <section id="result" class="page" hidden>
+    <img id="photo" alt="ภาพของคุณกับไดโนเสาร์ในถ้ำคริสตัล">
+    <div class="actions">
+      <a class="gold" id="save">บันทึกภาพ</a>
+      <button class="line" id="share">แชร์</button>
+      <button class="line" id="again">ถ่ายใหม่</button>
+      <button class="plain" id="home-link">กลับหน้าแรก</button>
+      <p id="tip" role="status">บน iPhone กดค้างที่ภาพเพื่อบันทึกลงคลังรูปได้</p>
+    </div>
+  </section>
+</main>
+<video id="video" playsinline muted></video>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // โหมดกลุ่ม: ตัดทุกคนในภาพโดยไม่ต้องนับหัว ใช้เมื่อเครื่องตามท่าหาคนไม่ครบ (ยืนไกลหรือหลายคน)
-import { CONFIG } from './config.js?v=261227175704';
+import { CONFIG } from './config.js?v=261227180439';
 
 const TILE = 256, COLS = 96;
 const tile = document.createElement('canvas'); tile.width = tile.height = TILE;
@@ -39,30 +39,41 @@ function read(img) {
   for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
   return a;
 }
+// ช่องนี้หรือช่องรอบ ๆ เป็นตัวคนที่เจอแล้วหรือไม่
+function covered(known, i, reach) {
+  const x = i % COLS, y = Math.floor(i / COLS);
+  for (let b = Math.max(0, y - reach); b <= Math.min(probe.height - 1, y + reach); b++)
+    for (let a = Math.max(0, x - reach); a <= Math.min(COLS - 1, x + reach); a++) if (known[b * COLS + a] >= 60) return true;
+  return false;
+}
 // กวาดหาคนทั่วภาพทีละช่อง ครบรอบแล้วจึงตัดสิน เครื่องจะได้ไม่กระตุก
 function look(src, people, poseMask, paint, count) {
   if (!scan) {
     const short = Math.min(src.width, src.height), tiles = [];
     for (const side of [short, short * .74]) for (const y of along(0, src.height, side, side * .75)) for (const x of along(0, src.width, side, side * .75)) tiles.push({ x, y, side });
-    scan = { tiles, at: 0, all: new Uint8Array(COLS * probe.height), missed: new Uint8Array(COLS * probe.height) };
+    scan = { tiles, at: 0, all: new Uint8Array(COLS * probe.height), missed: new Uint8Array(COLS * probe.height), near: new Uint8Array(COLS * probe.height) };
   }
   cutTiles(src, scan.tiles.slice(scan.at, scan.at + count), sweep, TILE / Math.max(src.width, src.height), paint);
   scan.at += count;
   const seen = read(sweep), known = poseMask ? read(poseMask) : null;
-  // บริเวณรอบคนที่เครื่องตามท่าเจอแล้วไม่นับว่าตกหล่น คนเดียวจึงไม่หลุดเข้าโหมดกลุ่ม
+  // คนเดียวต้องไม่หลุดเข้าโหมดกลุ่ม: ขอบตัวของคนที่เจอแล้วไม่นับว่าตกหล่น
+  // near = ส่วนที่โผล่พ้นตัวคนที่เจอแล้ว เช่น หัวของคนที่ยืนซ้อนข้างหลัง / missed = คนที่ยืนห่างออกไป
   const u = src.width / COLS, boxes = people.map((m) => {
     const q = m.p.filter((k) => k.v > .3), xs = q.map((k) => k.x), ys = q.map((k) => k.y), g = m.head * .9;
     return q.length ? { l: Math.min(...xs) - g, r: Math.max(...xs) + g, t: Math.min(...ys) - m.head * 1.5, b: Math.max(...ys) + g } : null;
   }).filter(Boolean);
+  const head = people.length ? Math.min(...people.map((m) => m.head)) / u : 0, reach = Math.max(1, Math.min(4, Math.round(head * .25)));
   for (let i = 0; i < seen.length; i++) if (seen[i] > 128) {
     scan.all[i] = 1;
     const x = (i % COLS + .5) * u, y = (Math.floor(i / COLS) + .5) * u;
-    if ((!known || known[i] < 60) && !boxes.some((b) => x > b.l && x < b.r && y > b.t && y < b.b)) scan.missed[i] = 1;
+    if (known && covered(known, i, reach)) continue;
+    (boxes.some((b) => x > b.l && x < b.r && y > b.t && y < b.b) ? scan.near : scan.missed)[i] = 1;
   }
   if (scan.at < scan.tiles.length) return;
-  const { all } = scan, sum = (a) => a.reduce((x, y) => x + y, 0), total = sum(all), missed = sum(scan.missed);
+  const { all } = scan, sum = (a) => a.reduce((x, y) => x + y, 0), total = sum(all), missed = sum(scan.missed), near = sum(scan.near);
   scan = null;
-  const enough = total > all.length * .012 && missed > total * (active ? .12 : .25) && missed > all.length * .008;
+  const behind = head && near > Math.max(6, head * head * (active ? .2 : .35)); // โผล่มาราวครึ่งหัวขึ้นไป
+  const enough = behind || total > all.length * .012 && missed > total * (active ? .12 : .25) && missed > all.length * .008;
   // ไม่มีใครถูกพบเลย หรือหายไปเกินครึ่ง: เปิดโหมดกลุ่มทันที
   votes = Math.max(0, Math.min(3, votes + (enough ? missed > total * .5 ? 2 : 1 : -1)));
   active = active ? votes > 0 : votes >= 2;

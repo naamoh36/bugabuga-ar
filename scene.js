@@ -1,5 +1,5 @@
-import { CAST, SCENES } from './config.js?v=261227175704';
-import { paintPortrait } from './portrait.js?v=261227175704';
+import { CAST, SCENES } from './config.js?v=261227180439';
+import { paintPortrait } from './portrait.js?v=261227180439';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
 const dino = Object.fromEntries(['blue', 'grey', 'pink', 'orange'].map((id) => [id, load(`./assets/dino-${id}.webp`)]));

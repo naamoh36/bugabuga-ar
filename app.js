@@ -1,7 +1,7 @@
-import { CONFIG, SCENES } from './config.js?v=261227175704';
-import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227175704';
-import { measureLight, changeLight, STEPS } from './portrait.js?v=261227175704';
-import { renderScene, placePeople, flipPlace, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, pickScene } from './scene.js?v=261227175704';
+import { CONFIG, SCENES } from './config.js?v=261227180439';
+import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227180439';
+import { measureLight, changeLight, STEPS } from './portrait.js?v=261227180439';
+import { renderScene, placePeople, flipPlace, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised, pickScene } from './scene.js?v=261227180439';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'scenes', 'play', 'result'];

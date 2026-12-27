@@ -1,5 +1,5 @@
 // แต่งแสงและสีผิวของคนในภาพสด: วัดแสงที่ใบหน้า > ยกความสว่าง > ผิวเนียนนุ่ม > สีสดใส
-import { CONFIG } from './config.js?v=261227175704';
+import { CONFIG } from './config.js?v=261227180439';
 
 export const STEPS = 4;
 let step = 0;
@@ -14,27 +14,32 @@ export function changeLight(by) {
 /* ---------- วัดแสง ---------- */
 const meter = document.createElement('canvas'); meter.width = meter.height = 16;
 const mctx = meter.getContext('2d', { willReadFrequently: true });
-let auto = 2, radius = 4, measured = 0;
+let auto = 1.6, radius = 4, measured = 0;
 export function measureLight(src, people) {
   const now = performance.now(), first = !measured;
   if (!people.length || now - measured < 200) return;
   measured = now;
   // อ่านเฉพาะใบหน้า ห้องสว่างด้านหลังหรือเสื้อดำจึงไม่หลอกเครื่องวัด
+  let peak = 0; // จุดสว่างของใบหน้าที่สว่างที่สุดในกลุ่ม
   const levels = people.map((m) => {
     const r = m.head * .42;
     mctx.globalCompositeOperation = 'copy';
     mctx.drawImage(src, m.center.x - r, m.center.y - r, r * 2, r * 2, 0, 0, 16, 16);
     const d = mctx.getImageData(0, 0, 16, 16).data;
-    let sum = 0, n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { sum += (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255; n++; }
-    return n ? sum / n : .4;
+    const lum = [];
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) lum.push((d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255);
+    if (!lum.length) return .4;
+    lum.sort((a, b) => a - b); peak = Math.max(peak, lum[Math.floor(lum.length * .88)]);
+    return lum.reduce((a, b) => a + b) / lum.length;
   });
   const level = Math.max(.03, Math.min(.9, levels.reduce((a, b) => a + b) / levels.length));
-  const want = Math.max(1.2, Math.min(CONFIG.maxLight, Math.log(1 - CONFIG.faceLight) / Math.log(1 - level)));
+  // แสงแรง: ลดแสงลงได้ และไม่เพิ่มจนหน้าผากหรือแก้มขาวหาย
+  const safe = Math.log(1 - .9) / Math.log(1 - Math.max(.1, Math.min(.97, peak)));
+  const want = Math.max(.65, Math.min(CONFIG.maxLight, safe, Math.log(1 - CONFIG.faceLight) / Math.log(1 - level)));
   auto += (want - auto) * (first ? 1 : .4);
   radius = Math.max(1.5, people.reduce((a, m) => a + m.head, 0) / people.length * .035);
 }
-const gain = () => Math.max(.6, auto * 1.25 ** step);
+const gain = () => Math.max(.45, auto * 1.25 ** step);
 
 /* ---------- แต่งภาพ ---------- */
 const VERT = `#version 300 es

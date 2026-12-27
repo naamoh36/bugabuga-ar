@@ -1,5 +1,5 @@
-import { CAST } from './config.js?v=261227171713';
-import { paintPortrait } from './portrait.js?v=261227171713';
+import { CAST } from './config.js?v=261227174948';
+import { paintPortrait } from './portrait.js?v=261227174948';
 
 const load = (src) => { const i = new Image(); i.src = src; return i; };
 const cave = load('./assets/cave.webp');
@@ -20,9 +20,50 @@ function shadow(ctx, x, y, w, a = .6) {
   g.addColorStop(0, `rgba(6,2,26,${a})`); g.addColorStop(.6, `rgba(6,2,26,${a * .6})`); g.addColorStop(1, 'rgba(6,2,26,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w, 0, 7); ctx.fill(); ctx.restore();
 }
-function drawDino(ctx, W, H, c, i, t, joy, home) {
+
+/* ---------- จัดวางตัวละครเอง: เก็บแยกแนวตั้งและแนวนอน ---------- */
+const FIELDS = ['x', 'foot', 'h'];
+let layout = {};
+try {
+  const saved = JSON.parse(localStorage.getItem('layout')) || {};
+  for (const mode of ['portrait', 'landscape']) for (const { id } of CAST[mode]) {
+    const c = saved[mode]?.[id];
+    if (c && FIELDS.every((k) => Number.isFinite(c[k]))) (layout[mode] ||= {})[id] = c;
+  }
+} catch { /* โหมดส่วนตัว หรือข้อมูลเสีย: ใช้ตำแหน่งเดิม */ }
+const modeOf = (W, H) => W > H ? 'landscape' : 'portrait';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const customised = (W, H) => Boolean(layout[modeOf(W, H)]);
+// เรียงตามระดับเท้า ตัวที่ยืนต่ำกว่าอยู่หน้ากว่า
+const castFor = (W, H, home) => (home && W <= H ? CAST.home : CAST[modeOf(W, H)])
+  .map((c, i) => ({ ...c, ...(home ? null : layout[modeOf(W, H)]?.[c.id]), i })).sort((a, b) => a.foot - b.foot);
+export const getDino = (id, W, H) => castFor(W, H).find((c) => c.id === id);
+export function setDino(id, W, H, change) {
+  const mode = modeOf(W, H), base = CAST[mode].find((c) => c.id === id), now = { ...getDino(id, W, H), ...change };
+  (layout[mode] ||= {})[id] = { x: clamp(now.x, .02, .98), foot: clamp(now.foot, .2, 1.12), h: clamp(now.h, base.h * .45, base.h * 1.9), front: Boolean(now.front) };
+}
+export function keepLayout() { try { localStorage.setItem('layout', JSON.stringify(layout)); } catch { /* โหมดส่วนตัว */ } }
+export function resetLayout(W, H) { delete layout[modeOf(W, H)]; keepLayout(); }
+function sizeOf(c, W, H, home) {
   // จอแคบ: ย่อตัวละครตามความกว้าง ไม่ให้ล้นขอบ
-  const img = dino[c.id], h = c.h * H * (home || W > H ? 1 : Math.min(1, W / H / .66)), w = h * img.width / img.height, x = c.x * W, y = c.foot * H;
+  const img = dino[c.id], h = c.h * H * (home || W > H ? 1 : Math.min(1, W / H / .66));
+  return { h, w: h * img.width / img.height };
+}
+// หาตัวละครตรงจุดที่แตะ (x, y เป็นสัดส่วนของภาพ) ตัวที่อยู่หน้าสุดก่อน
+export function hitDino(x, y, W, H) {
+  const order = castFor(W, H), top = [...order.filter((c) => !c.front), ...order.filter((c) => c.front)].reverse();
+  return top.find((c) => {
+    const { w, h } = sizeOf(c, W, H);
+    return Math.abs(x - c.x) * W < Math.max(w * .46, 22) && y * H < c.foot * H + h * .04 && y * H > c.foot * H - h * 1.02;
+  })?.id;
+}
+
+function drawDino(ctx, W, H, c, t, joy, home, held) {
+  const img = dino[c.id], i = c.i, { w, h } = sizeOf(c, W, H, home), x = c.x * W, y = c.foot * H;
+  if (held === c.id) {
+    ctx.save(); ctx.strokeStyle = '#F6C04A'; ctx.lineWidth = Math.min(W, H) * .008;
+    ctx.beginPath(); ctx.ellipse(x, y - h * .025, w * .58, w * .13, 0, 0, 7); ctx.stroke(); ctx.restore();
+  }
   const hop = Math.abs(Math.sin(t * 5.5 + i * .8)) * h * .09 * joy;
   shadow(ctx, x, y - h * .025, w * (.56 - hop / h), .7);
   ctx.save(); ctx.translate(x, y - hop);
@@ -50,17 +91,17 @@ function sparkles(ctx, W, H, t, joy) {
 }
 
 // หาขนาดและจุดยืนให้หัวอยู่ใต้โลโก้และเท้าแตะพื้นถ้ำ คืนค่าเป็นสัดส่วนของภาพ
-export function placePeople(people, src, W, H) {
-  const wide = W > H, top = Math.min(...people.map((m) => m.center.y - m.head * 1.15));
+export function placePeople(people, src, W, H, group) {
+  const wide = W > H, top = group ? group.top : Math.min(...people.map((m) => m.center.y - m.head * 1.15));
   const feet = people.map((m) => m.p.slice(27, 33)).flat();
-  const standing = people.every((m) => m.p[27].v > .5 && m.p[28].v > .5) && Math.max(...feet.map((q) => q.y)) < src.height * .985;
-  const bottom = standing ? Math.max(...feet.map((q) => q.y)) : src.height;
+  const standing = group ? group.bottom < src.height * .97 : people.every((m) => m.p[27].v > .5 && m.p[28].v > .5) && Math.max(...feet.map((q) => q.y)) < src.height * .985;
+  const bottom = group && standing ? group.bottom : standing ? Math.max(...feet.map((q) => q.y)) : src.height;
   const xs = people.flatMap((m) => m.p.filter((q) => q.v > .4).map((q) => q.x).concat(m.center.x - m.head, m.center.x + m.head));
-  const l = Math.max(0, Math.min(...xs)), r = Math.min(src.width, Math.max(...xs));
+  const l = group ? group.l : Math.max(0, Math.min(...xs)), r = group ? group.r : Math.min(src.width, Math.max(...xs));
   const floor = (standing ? wide ? .945 : .925 : 1) * H, headLine = (wide ? .4 : .405) * H;
-  const s = Math.min((floor - headLine) / Math.max(1, bottom - top), (wide ? .68 : .98) * W / (r - l), 2.2 * W / src.width);
+  const s = Math.min((floor - headLine) / Math.max(1, bottom - top), (wide ? people.length > 2 || group ? .92 : .68 : .98) * W / (r - l), (group ? 4 : 2.2) * W / src.width);
   const mid = (l + r) / 2, x = W / 2 + (mid - src.width / 2) * s * .25 - mid * s;
-  return { x: x / W, y: (floor - bottom * s) / H, s: s / W, box: [l, top, r, bottom], feet: standing ? people.map((m) => ({ x: (m.p[27].x + m.p[28].x) / 2, w: m.shoulder })) : [] };
+  return { x: x / W, y: (floor - bottom * s) / H, s: s / W, box: [l, top, r, bottom], feet: standing ? group ? group.bodies.map((b) => ({ x: (b.l + b.r) / 2, w: (b.r - b.l) * .6 })) : people.map((m) => ({ x: (m.p[27].x + m.p[28].x) / 2, w: m.shoulder })) : [] };
 }
 export const flipPlace = (f, srcW) => ({ ...f, x: 1 - f.x - srcW * f.s, box: [srcW - f.box[2], f.box[1], srcW - f.box[0], f.box[3]], feet: f.feet.map((q) => ({ ...q, x: srcW - q.x })) });
 
@@ -116,16 +157,25 @@ function drawPeople(ctx, W, H, src, mask, place, stamp) {
 }
 
 // ลำดับชั้น: ถ้ำ > แสงและละออง > ไดโนเสาร์แถวหลัง > คน > ไดโนเสาร์แถวหน้า
-export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0, t, home, preview, stamp }) {
-  const cast = CAST[W > H ? 'landscape' : home ? 'home' : 'portrait'];
+export function renderScene(ctx, W, H, { src, mask, people = [], place, joy = 0, t, home, preview, stamp, held, mirror }) {
+  const cast = castFor(W, H, home);
+  const dinos = (front) => {
+    ctx.save();
+    if (mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); } // กลับด้านพร้อมคน ตัวละครจึงอยู่ข้างคนเดิม
+    cast.forEach((c) => { if (Boolean(c.front) === front) drawDino(ctx, W, H, c, t, joy, home, held); });
+    ctx.restore();
+  };
   ctx.save(); ctx.imageSmoothingQuality = 'high';
   const plain = people.length && !mask; // เครื่องตัดตัวคนไม่ได้: ใช้ภาพกล้องเต็มจอแทนถ้ำ
-  if (plain) ctx.drawImage(src, 0, 0, W, H); else drawCave(ctx, W, H);
+  if (plain) {
+    const k = Math.max(W / src.width, H / src.height), w = src.width * k, h = src.height * k;
+    ctx.drawImage(src, (W - w) / 2, (H - h) / 2, w, h);
+  } else drawCave(ctx, W, H);
   if (mask && place) backlight(ctx, W, H, place);
   sparkles(ctx, W, H, t, joy);
-  if (!plain) cast.forEach((c, i) => { if (!c.front) drawDino(ctx, W, H, c, i, t, joy, home); });
+  if (!plain) dinos(false);
   if (mask && place) drawPeople(ctx, W, H, src, mask, place, stamp);
-  cast.forEach((c, i) => { if (c.front) drawDino(ctx, W, H, c, i, t, joy, home); });
+  dinos(true);
   if (preview && src && !people.length) {
     // ยังไม่เจอคน: โชว์ภาพกล้องเล็ก ๆ ให้จัดตัวเองเข้ากล้อง
     const h = H * .3, w = h * src.width / src.height, x = (W - w) / 2, y = H * .47;

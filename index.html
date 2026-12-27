@@ -9,12 +9,12 @@
 <link rel="icon" href="assets/dino-blue.webp">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
-<link rel="modulepreload" href="config.js?v=261227171713"><link rel="modulepreload" href="vision.js?v=261227171713"><link rel="modulepreload" href="scene.js?v=261227171713"><link rel="modulepreload" href="portrait.js?v=261227171713">
+<link rel="modulepreload" href="config.js?v=261227174948"><link rel="modulepreload" href="vision.js?v=261227174948"><link rel="modulepreload" href="group.js?v=261227174948"><link rel="modulepreload" href="scene.js?v=261227174948"><link rel="modulepreload" href="portrait.js?v=261227174948">
 <link rel="preload" as="image" href="assets/cave.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=261227171713">
+<link rel="stylesheet" href="style.css?v=261227174948">
 </head>
 <body>
 <main>
@@ -34,6 +34,13 @@
     <footer class="deck">
       <p id="cue" role="status"></p>
       <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+      <div class="tools">
+      <div class="shape" role="group" aria-label="แนวของภาพ">
+        <button id="tall"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>แนวตั้ง</button>
+        <button id="wide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/></svg>แนวนอน</button>
+      </div>
+      <button class="small" id="reset" hidden>คืนตำแหน่งเดิม</button>
+      </div>
       <div class="controls">
         <button class="icon" id="back" aria-label="กลับหน้าแรก"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button class="icon" id="darker" aria-label="ลดแสง"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="3.4"/><path d="M9 6.6v1.2M9 20.2v1.2M1.6 14h1.2M15.2 14h1.2M3.8 8.800l.9.9M13.300 18.300l.9.9M3.800 19.200l.9-.9M16.500 5h6"/></svg></button>
@@ -56,6 +63,6 @@
   </section>
 </main>
 <video id="video" playsinline muted></video>
-<script type="module" src="app.js?v=261227171713"></script>
+<script type="module" src="app.js?v=261227174948"></script>
 </body>
 </html>

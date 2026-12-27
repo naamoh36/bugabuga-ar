@@ -1,6 +1,7 @@
-import { CONFIG } from './config.js?v=261227171713';
+import { CONFIG } from './config.js?v=261227174948';
+import { grouping, loadGroup, resetGroup, seeGroup } from './group.js?v=261227174948';
 
-let landmarker = null, loading = null;
+let noMask = false, turn = 0, poseMask = false, landmarker = null, loading = null;
 const small = document.createElement('canvas');
 const mask = document.createElement('canvas');
 let people = [];
@@ -33,7 +34,7 @@ async function download(url, key, size) {
 export function loadVision() {
   return loading ||= (async () => {
     // โหลดทุกไฟล์พร้อมกัน ไม่ต่อคิว
-    const [{ FilesetResolver, PoseLandmarker }, wasm, model] = await Promise.all([
+    const [{ FilesetResolver, PoseLandmarker, ImageSegmenter }, wasm, model] = await Promise.all([
       retry((n) => import(`${CONFIG.visionBase}/vision_bundle.mjs${n ? `?r=${n}` : ''}`)),
       download(`${CONFIG.visionBase}/wasm/vision_wasm_internal.wasm`, 'wasm', 9.4e6),
       download(CONFIG.poseModel, 'model', 5.8e6).then((b) => b.arrayBuffer()).then((b) => new Uint8Array(b)),
@@ -46,15 +47,15 @@ export function loadVision() {
       runningMode: 'VIDEO', numPoses: CONFIG.maxPeople,
       minPoseDetectionConfidence: .6, minPosePresenceConfidence: .65, minTrackingConfidence: .6, outputSegmentationMasks: masks,
     });
-    try { landmarker = await make('GPU', true); }
-    catch { landmarker = await make('CPU', false); } // โหมดสำรอง: ตามท่าได้ แต่ไม่ตัดตัวคน
+    try { landmarker = await make('GPU', true); loadGroup(ImageSegmenter, files).catch((e) => console.warn(e)); }
+    catch { noMask = true; landmarker = await make('CPU', false); } // โหมดสำรอง: ตามท่าได้ แต่ไม่ตัดตัวคน
     // วอร์มเครื่องไว้ก่อน เฟรมแรกจากกล้องจะได้ไม่ค้าง
     small.width = 288; small.height = 512; small.getContext('2d').fillRect(0, 0, 288, 512);
     try { landmarker.detectForVideo(small, performance.now(), () => {}); } catch (e) { console.warn(e); }
   })().catch((e) => { loading = null; throw e; });
 }
 export const visionReady = () => Boolean(landmarker);
-export function resetTracking() { people = []; }
+export function resetTracking() { people = []; resetGroup(); }
 
 // คืนตำแหน่งคนในหน่วยพิกเซลของ src พร้อมภาพตัดตัวคน
 export function track(src) {
@@ -63,38 +64,45 @@ export function track(src) {
   const w = Math.round(src.width * k), h = Math.round(src.height * k);
   if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
   small.getContext('2d').drawImage(src, 0, 0, w, h);
+  // โหมดกลุ่ม: ตัวตัดภาพกลุ่มทำงานทุกเฟรม เครื่องตามท่าทำทุกสี่เฟรม ภาพจึงลื่น
+  if (grouping() && turn++ % 4) return seeGroup(src, people.map(measure).filter(Boolean), poseMask ? mask : null, paintMask) || { people: people.map(measure).filter(Boolean), mask: poseMask ? mask : null };
   let found = [], hasMask = false;
   landmarker.detectForVideo(small, performance.now(), (r) => {
     found = r.landmarks.map((l) => l.map((p) => ({ x: p.x * src.width, y: p.y * src.height, v: p.visibility ?? 1 })));
-    if (r.segmentationMasks?.length) { paintMask(r.segmentationMasks); hasMask = true; }
+    if (r.segmentationMasks?.length) { paintMask(r.segmentationMasks, mask); hasMask = true; }
   });
+  poseMask = hasMask;
   const prev = people;
   people = found.map((pts) => {
     const old = prev.find((q) => Math.hypot(q[0].x - pts[0].x, q[0].y - pts[0].y) < src.width * .12);
     return old ? pts.map((p, i) => ({ x: old[i].x + (p.x - old[i].x) * .6, y: old[i].y + (p.y - old[i].y) * .6, v: p.v })) : pts;
   });
-  return { people: people.map(measure).filter(Boolean), mask: hasMask ? mask : null };
+  const known = people.map(measure).filter(Boolean);
+  let group = null;
+  if (!noMask) try { group = seeGroup(src, known, hasMask ? mask : null, paintMask); } catch (e) { console.warn(e); }
+  return group || { people: known, mask: hasMask ? mask : null };
 }
 
 // วาด mask จาก texture โดยตรง: getAsFloat32Array() คืนศูนย์ทั้งภาพใน Chrome บางรุ่น
-let gpu = null;
+const gpus = new WeakMap();
 const VERT = `#version 300 es
 out vec2 uv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=vec2(p.x,1.-p.y); gl_Position=vec4(p*2.-1.,0,1); }`;
 const FRAG = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D m;
 void main(){ o=vec4(smoothstep(.5,.85,texture(m,uv).r)); }`;
 function gpuFor(gl) {
-  if (gpu?.gl === gl) return gpu;
+  if (gpus.has(gl)) return gpus.get(gl);
   const prog = gl.createProgram();
   for (const [type, code] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
     const sh = gl.createShader(type); gl.shaderSource(sh, code); gl.compileShader(sh); gl.attachShader(prog, sh);
   }
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  return gpu = { gl, prog, vao: gl.createVertexArray() };
+  gpus.set(gl, { prog, vao: gl.createVertexArray() });
+  return gpus.get(gl);
 }
 
-function paintMask(masks) {
+function paintMask(masks, mask) {
   const { width, height, canvas } = masks[0];
   if (mask.width !== width || mask.height !== height) { mask.width = width; mask.height = height; }
   const gl = canvas.getContext('webgl2');

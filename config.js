@@ -4,7 +4,7 @@ export const CONFIG = {
   camera: 'user',         // 'user' = กล้องหน้า, 'environment' = กล้องหลัง (หรือเปิดลิงก์ด้วย ?cam=back)
   autoShoot: true,        // ยกมือค้างแล้วนับถอยหลังถ่ายให้เอง
   countdown: 3,
-  maxPeople: 4,
+  maxPeople: 2,           // คนที่ยกมือสั่งถ่ายได้พร้อมกัน ส่วนในภาพถ่ายได้มากกว่านี้ (ดู group.js)
   faceLight: .68,         // ความสว่างใบหน้าที่ต้องการ (0-1) ระบบปรับให้เองตามแสงจริง
   maxLight: 7,            // เพิ่มแสงได้มากสุดกี่เท่าเมื่อห้องมืด
   smoothSkin: .55,        // ผิวเนียน (0 = ไม่แต่ง, 1 = มากสุด)
@@ -12,6 +12,7 @@ export const CONFIG = {
   idleResetSeconds: 90,   // หน้าภาพกลับหน้าแรกเองเมื่อไม่มีใครแตะ (0 = ปิด)
   visionBase: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
   // lite = 5.8 MB โหลดเร็ว / full = 9.4 MB (เปลี่ยนคำว่า lite เป็น full ทั้งสองจุด)
+  groupModel: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
   poseModel: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
 };
 

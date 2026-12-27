@@ -1,7 +1,7 @@
-import { CONFIG } from './config.js?v=261227171713';
-import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227171713';
-import { measureLight, changeLight, lightStep, STEPS } from './portrait.js?v=261227171713';
-import { renderScene, placePeople, flipPlace, artReady } from './scene.js?v=261227171713';
+import { CONFIG } from './config.js?v=261227174948';
+import { loadVision, loadProgress, visionReady, resetTracking, track, handUp, flip } from './vision.js?v=261227174948';
+import { measureLight, changeLight, STEPS } from './portrait.js?v=261227174948';
+import { renderScene, placePeople, flipPlace, artReady, hitDino, getDino, setDino, keepLayout, resetLayout, customised } from './scene.js?v=261227174948';
 
 const $ = (s) => document.querySelector(s);
 const pages = ['home', 'play', 'result'];
@@ -30,10 +30,12 @@ $('#again').onclick = () => go('play');
 $('#switch').onclick = () => { if (counting) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
 $('#retry').onclick = startCamera;
 
-let lightTold = 0;
+// ข้อความสั้น ๆ แทนคำแนะนำชั่วคราว
+let told = '', toldUntil = 0;
+const tell = (text) => { told = text; toldUntil = performance.now() + 1600; };
 function light(by) {
   const s = changeLight(by);
-  if (by) lightTold = performance.now() + 1200;
+  if (by) tell(`ความสว่าง ${s > 0 ? '+' : ''}${s}`);
   $('#darker').disabled = s <= -STEPS; $('#brighter').disabled = s >= STEPS;
 }
 $('#darker').onclick = () => light(-1);
@@ -77,26 +79,82 @@ async function startCamera() {
   }
 }
 
-/* ---------- ขนาดภาพ: แนวของรูปตามแนวของจอเสมอ จึงไม่ตะแคง ---------- */
+/* ---------- ขนาดภาพ: เริ่มตามแนวของจอ แล้วเลือกแนวตั้งหรือแนวนอนเองได้ ---------- */
+const sideways = matchMedia('(orientation:landscape)');
+let wide = sideways.matches;
+function shape(next) {
+  if (counting) return;
+  if (next !== wide) { wide = next; charge = 0; }
+  $('#tall').setAttribute('aria-pressed', !wide); $('#wide').setAttribute('aria-pressed', wide);
+  fit();
+}
+$('#tall').onclick = () => shape(false);
+$('#wide').onclick = () => shape(true);
+sideways.addEventListener('change', () => shape(sideways.matches)); // หมุนเครื่อง: เปลี่ยนตามเครื่อง
 function fit() {
   const box = $('#space'), w = box.clientWidth, h = box.clientHeight;
   if (!w || !h) return;
-  const ratio = innerWidth > innerHeight ? 4 / 3 : Math.max(9 / 16, Math.min(3 / 4, w / h));
+  const ratio = wide ? 4 / 3 : Math.max(9 / 16, Math.min(3 / 4, w / h));
   const width = Math.min(w, h * ratio);
   stage.style.width = `${width}px`; stage.style.height = `${width / ratio}px`;
   const long = Math.min(1280, Math.max(width, width / ratio) * Math.min(2, devicePixelRatio));
   view.width = Math.round(ratio > 1 ? long : long * ratio); view.height = Math.round(view.width / ratio);
+  place = null; lastFrame = -1; // จัดจุดยืนใหม่ทันที
+  touches.clear(); held = null; showReset();
 }
+
+/* ---------- ลากตัวละคร: นิ้วเดียวย้าย สองนิ้วย่อขยาย แตะสลับหน้าหลังคน ---------- */
+const touches = new Map();
+let held = null, grip = null, dragged = false, movedOnce = false;
+const spot = (e) => { const r = view.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, px: e.clientX, py: e.clientY }; };
+const spread = ([a, b]) => Math.max(20, Math.hypot(a.px - b.px, a.py - b.py));
+function hold() {
+  const pts = [...touches.values()], c = getDino(held, view.width, view.height);
+  grip = { x: c.x - pts[0].x, foot: c.foot - pts[0].y, h: c.h, gap: pts[1] && spread(pts), from: pts[0] };
+}
+const showReset = () => { $('#reset').hidden = !customised(view.width, view.height); };
+view.onpointerdown = (e) => {
+  if (!stream || touches.size > 1) return;
+  const p = spot(e);
+  if (!held) {
+    held = hitDino(p.x, p.y, view.width, view.height) || null;
+    if (!held) return;
+    dragged = false;
+  } else dragged = true;
+  e.preventDefault();
+  touches.set(e.pointerId, p); view.setPointerCapture(e.pointerId); hold();
+};
+view.onpointermove = (e) => {
+  if (!touches.has(e.pointerId)) { if (e.pointerType === 'mouse') { const p = spot(e); view.style.cursor = hitDino(p.x, p.y, view.width, view.height) ? 'grab' : ''; } return; }
+  touches.set(e.pointerId, spot(e));
+  const pts = [...touches.values()], p = pts[0];
+  if (!dragged && Math.hypot(p.px - grip.from.px, p.py - grip.from.py) < 8) return; // นิ้วสั่นเล็กน้อยยังนับเป็นแตะ
+  dragged = movedOnce = true;
+  setDino(held, view.width, view.height, { x: p.x + grip.x, foot: p.y + grip.foot, ...(pts[1] && grip.gap ? { h: grip.h * spread(pts) / grip.gap } : null) });
+  showReset();
+};
+function release(e) {
+  if (!touches.delete(e.pointerId)) return;
+  if (touches.size) return hold();
+  if (!dragged && e.type === 'pointerup') {
+    const front = !getDino(held, view.width, view.height).front;
+    setDino(held, view.width, view.height, { front });
+    tell(front ? 'ย้ายมาอยู่หน้าคน' : 'ย้ายไปอยู่หลังคน');
+  }
+  held = null; keepLayout(); showReset();
+}
+view.onpointerup = view.onpointercancel = release;
+$('#reset').onclick = () => { resetLayout(view.width, view.height); showReset(); tell('กลับไปตำแหน่งเดิมแล้ว'); };
+
 new ResizeObserver(fit).observe($('#space'));
 
 function grab() {
-  const vw = video.videoWidth, vh = video.videoHeight, ratio = view.width / view.height;
-  const w = Math.min(vw, vh * ratio), h = w / ratio;
-  const W = Math.round(w), H = Math.round(h);
+  // ใช้ภาพกล้องเต็มเฟรมเสมอ ตัวคนถูกตัดไปวางในฉากอยู่แล้ว กลุ่มใหญ่จึงเข้าได้ครบทั้งแนวตั้งและแนวนอน
+  const vw = video.videoWidth, vh = video.videoHeight, k = Math.min(1, 1920 / Math.max(vw, vh)), W = Math.round(vw * k), H = Math.round(vh * k);
   if (src.width !== W || src.height !== H) { src.width = W; src.height = H; resetTracking(); }
   const c = src.getContext('2d');
   c.setTransform(...(facing === 'user' ? [-1, 0, 0, 1, W, 0] : [1, 0, 0, 1, 0, 0]));
-  c.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, W, H);
+  c.drawImage(video, 0, 0, W, H);
 }
 
 /* ---------- วงรอบหลัก ---------- */
@@ -133,15 +191,15 @@ function frame(now) {
     try { seen = track(src); } catch (e) { console.error(e); }
     scene = { src, ...seen };
     if (seen.mask) measureLight(src, seen.people);
-    follow(seen.people.length && seen.mask ? placePeople(seen.people, src, view.width, view.height) : null);
+    follow(seen.people.length && seen.mask ? placePeople(seen.people, src, view.width, view.height, seen.box) : null);
   }
   if (!scene) return;
-  const hit = scene.people.some(handUp);
+  const hit = !held && scene.people.some(handUp);
   if (!counting) charge = Math.max(0, Math.min(1, charge + (hit ? dt / 1.1 : -dt / .6)));
-  renderScene(view.getContext('2d'), view.width, view.height, { ...scene, place, joy: charge, t: now / 1000, preview: true, stamp: lastFrame });
+  renderScene(view.getContext('2d'), view.width, view.height, { ...scene, place, joy: charge, t: now / 1000, preview: true, stamp: lastFrame, held });
   $('#meter').style.transform = `scaleX(${visionReady() ? charge : loadProgress()})`;
-  const cue = now < lightTold ? `ความสว่าง ${lightStep() > 0 ? '+' : ''}${lightStep()}` : visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? `กำลังเปิดประตูถ้ำ ${Math.round(loadProgress() * 100)}%`
-    : counting ? 'มองกล้องแล้วยิ้ม' : !scene.people.length ? 'ยืนให้กล้องเห็นตัว' : hit ? 'ค้างมือไว้' : CONFIG.autoShoot ? 'ยกมือค้างไว้เพื่อถ่ายรูป' : 'กดปุ่มเพื่อถ่ายรูป';
+  const cue = held ? 'ลากไปวาง หรือใช้สองนิ้วย่อขยาย' : now < toldUntil ? told : visionError ? 'โหลดฉากไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : !visionReady() ? `กำลังเปิดประตูถ้ำ ${Math.round(loadProgress() * 100)}%`
+    : counting ? 'มองกล้องแล้วยิ้ม' : !scene.people.length ? 'ยืนให้กล้องเห็นตัว' : hit ? 'ค้างมือไว้' : !movedOnce && now % 8000 > 4000 ? 'ลากไดโนเสาร์ไปวางได้' : CONFIG.autoShoot && scene.people.some((m) => !m.guessed) ? 'ยกมือค้างไว้เพื่อถ่ายรูป' : 'กดปุ่มเพื่อถ่ายรูป';
   if ($('#cue').textContent !== cue) $('#cue').textContent = cue;
   if (CONFIG.autoShoot && charge >= 1 && !counting) countdown();
 }
@@ -152,13 +210,12 @@ async function countdown() {
   const token = counting = performance.now();
   $('#shoot').disabled = true;
   const from = charge;
-  for (let n = CONFIG.countdown; n > 0; n--) {
-    $('#count').textContent = n;
-    for (let i = 1; i <= 20; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      if (counting !== token || page !== 'play') return;
-      if (n === CONFIG.countdown) charge = Math.max(charge, from + (1 - from) * i / 20);
-    }
+  // นับตามเวลาจริง เครื่องที่ช้าจึงยังนับสามวินาทีเท่าเดิม
+  for (let gone = 0; gone < CONFIG.countdown; gone = (performance.now() - token) / 1000) {
+    $('#count').textContent = Math.ceil(CONFIG.countdown - gone);
+    charge = Math.max(charge, Math.min(1, from + (1 - from) * gone));
+    await new Promise((r) => setTimeout(r, 50));
+    if (counting !== token || page !== 'play') return;
   }
   $('#count').textContent = '';
   if (!scene) { counting = 0; $('#shoot').disabled = false; return; }
@@ -192,11 +249,12 @@ async function makeCard() {
   let s = { ...scene, place };
   if (facing === 'user') s = { src: mirrored(s.src), mask: s.mask && mirrored(s.mask), people: s.people.map((m) => flip(m, src.width)), place: place && flipPlace(place, src.width) };
   const card = document.createElement('canvas'); card.width = W; card.height = H;
-  renderScene(card.getContext('2d'), W, H, { ...s, joy: .35, t: performance.now() / 1000 });
+  renderScene(card.getContext('2d'), W, H, { ...s, joy: .35, mirror: facing === 'user' && customised(W, H), t: performance.now() / 1000 });
   return new Promise((ok, no) => card.toBlob((b) => b ? ok(b) : no(new Error('toBlob')), 'image/jpeg', .92));
 }
 
 $('#start').onclick = () => go('play');
+shape(wide);
 show('home');
 if (location.hash && location.hash !== '#/home') location.replace('#/home');
 loadVision().catch(() => { visionError = true; });
